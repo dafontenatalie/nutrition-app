@@ -1,0 +1,21 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import Nav from './components/Nav'
+import Home from './pages/Home'
+import Planner from './pages/Planner'
+import Grocery from './pages/Grocery'
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <div className="min-h-screen bg-gray-50 pb-20">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/planner" element={<Planner />} />
+          <Route path="/grocery" element={<Grocery />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        <Nav />
+      </div>
+    </BrowserRouter>
+  )
+}

@@ -1,0 +1,12 @@
+{
+  "name": "nutrition-app",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "cd server && npm install --omit=dev && npm install better-sqlite3@^12.9.0 && cd ../client && npm install && npm run build",
+    "start": "NODE_ENV=production node server/index.js",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev"
+  }
+}

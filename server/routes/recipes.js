@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getDb } = require('../db/database');
+const { getDb, runTransaction } = require('../db/database');
 const { fetchAllRecipes } = require('../services/notion');
 
 router.get('/sync-recipes', async (_req, res) => {
@@ -18,9 +18,9 @@ router.get('/sync-recipes', async (_req, res) => {
          @protein_type, @nutritionist_approved, @notion_last_edited, @synced_at)
     `);
 
-    db.transaction(items => {
-      for (const item of items) upsert.run({ ...item, synced_at: now });
-    })(recipes);
+    runTransaction(db, () => {
+      for (const item of recipes) upsert.run({ ...item, synced_at: now });
+    });
 
     res.json({ synced: recipes.length, timestamp: now });
   } catch (err) {

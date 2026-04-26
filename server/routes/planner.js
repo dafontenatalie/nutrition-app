@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getDb } = require('../db/database');
+const { getDb, runTransaction } = require('../db/database');
 const { generateWeeklyPlan } = require('../services/planner');
 
 function currentWeekStart() {
@@ -44,13 +44,13 @@ router.post('/plan/generate', (req, res) => {
     VALUES (@week_start, @day_index, @meal_slot, @recipe_id)
   `);
 
-  db.transaction(weekPlan => {
-    for (const day of weekPlan) {
+  runTransaction(db, () => {
+    for (const day of plan) {
       for (const [slot, recipeId] of Object.entries(day.meals)) {
         upsert.run({ week_start: weekStart, day_index: day.day_index, meal_slot: slot, recipe_id: recipeId });
       }
     }
-  })(plan);
+  });
 
   res.json({ weekStart, days: plan.length });
 });

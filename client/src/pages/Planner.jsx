@@ -29,25 +29,40 @@ function formatWeekRange(weekStart) {
 }
 
 function CalBar({ calories, protein }) {
-  const pct = Math.min(100, Math.round((calories / 1480) * 100))
-  const calOk = Math.abs(calories - 1480) <= 100
-  const protOk = protein >= 108
+  const calPct  = Math.min(100, Math.round((calories / 1480) * 100))
+  const protPct = Math.min(100, Math.round((protein  / 108)  * 100))
+  const calOk   = Math.abs(calories - 1480) <= 100
+  const protOk  = protein >= 108
   if (!calories && !protein) return null
   return (
-    <div className="space-y-1 mt-2">
-      <div className="flex justify-between text-xs">
-        <span className={calOk ? 'text-green-600 font-semibold' : 'text-gray-400'}>
-          {Math.round(calories)} kcal{calOk ? ' ✓' : ' / 1480'}
-        </span>
-        <span className={protOk ? 'text-green-600 font-semibold' : 'text-orange-500'}>
-          {Math.round(protein)}g prot{protOk ? ' ✓' : ''}
-        </span>
+    <div className="space-y-2 mt-2">
+      <div>
+        <div className="flex justify-between text-xs mb-1">
+          <span className="text-gray-400">Calories</span>
+          <span className={calOk ? 'text-green-600 font-semibold' : 'text-gray-500'}>
+            {Math.round(calories)} / 1480 kcal{calOk ? ' ✓' : ''}
+          </span>
+        </div>
+        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all ${calOk ? 'bg-green-500' : calPct >= 70 ? 'bg-amber-400' : 'bg-gray-300'}`}
+            style={{ width: `${calPct}%` }}
+          />
+        </div>
       </div>
-      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-all ${calOk ? 'bg-green-500' : pct >= 70 ? 'bg-amber-400' : 'bg-gray-300'}`}
-          style={{ width: `${pct}%` }}
-        />
+      <div>
+        <div className="flex justify-between text-xs mb-1">
+          <span className="text-gray-400">Protein</span>
+          <span className={protOk ? 'text-green-600 font-semibold' : 'text-orange-500'}>
+            {Math.round(protein)} / 108g{protOk ? ' ✓' : ''}
+          </span>
+        </div>
+        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all ${protOk ? 'bg-blue-500' : protPct >= 70 ? 'bg-amber-400' : 'bg-gray-300'}`}
+            style={{ width: `${protPct}%` }}
+          />
+        </div>
       </div>
     </div>
   )

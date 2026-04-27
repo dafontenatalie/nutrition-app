@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 
-const SLOTS = ['breakfast', 'lunch', 'snack', 'dinner', 'dessert']
+const SLOTS = ['breakfast', 'lunch', 'dessert', 'snack', 'dinner']
 
 const SLOT_META = {
   breakfast: { label: 'Breakfast', color: 'bg-amber-50 border-amber-100', dot: 'bg-amber-400' },

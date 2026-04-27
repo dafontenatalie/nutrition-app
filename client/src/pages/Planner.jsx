@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const SLOTS = ['breakfast', 'lunch', 'snack', 'dinner', 'dessert']
+const SLOTS = ['breakfast', 'lunch', 'dessert', 'snack', 'dinner']
 
 const SLOT_META = {
   breakfast: { label: 'Breakfast', color: 'text-amber-500' },

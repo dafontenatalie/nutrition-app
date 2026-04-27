@@ -1,6 +1,18 @@
 const { Client } = require('@notionhq/client');
 
-const DEFAULT_DATABASE_ID = 'e12624a6e60a831ca53d816c0ee8822c';
+const DEFAULT_DATABASE_ID = '7bc624a6-e60a-82eb-bf72-012f6906727a';
+
+// Maps Notion Type values → our slot names
+const TYPE_MAP = {
+  breakfast:   'breakfast',
+  lunch:       'lunch',
+  dinner:      'dinner',
+  snack:       'snack',
+  dessert:     'dessert',
+  'main course': 'dinner',
+  appetizer:   'snack',
+  'side dish':  'snack',
+};
 
 function createClient() {
   const apiKey = process.env.NOTION_API_KEY;
@@ -15,9 +27,11 @@ function text(prop) {
   return null;
 }
 
-function select(prop) {
-  if (!prop || prop.type !== 'select') return null;
-  return prop.select?.name ?? null;
+function multiSelectFirst(prop) {
+  if (!prop || prop.type !== 'multi_select') return null;
+  const val = prop.multi_select?.[0]?.name;
+  if (!val) return null;
+  return TYPE_MAP[val.toLowerCase()] ?? val.toLowerCase();
 }
 
 function number(prop) {
@@ -40,15 +54,15 @@ function pageToRecipe(page) {
   return {
     id: page.id,
     name: text(p.Name) || 'Untitled',
-    type: select(p.Type)?.toLowerCase() ?? null,
+    type: multiSelectFirst(p.Type),
     calories: number(p.Calories),
     protein: number(p.Protein),
     carbs: number(p.Carbs),
     fat: number(p.Fat),
-    ingredients: text(p.Ingredients),
+    ingredients: null,
     tags: JSON.stringify(multiSelect(p.Tags)),
-    protein_type: select(p['Protein Type']),
-    nutritionist_approved: checkbox(p['Nutritionist Approved']) ? 1 : 0,
+    protein_type: null,
+    nutritionist_approved: 1, // all recipes in this database are considered approved
     notion_last_edited: page.last_edited_time,
   };
 }

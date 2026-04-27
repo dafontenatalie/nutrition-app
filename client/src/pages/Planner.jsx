@@ -71,7 +71,7 @@ function CalBar({ calories, protein }) {
 
 function FullPage({ title, subtitle, onClose, children, footer }) {
   return (
-    <div className="fixed inset-0 z-50 bg-gray-50 flex flex-col">
+    <div className="fixed inset-0 z-[60] bg-gray-50 flex flex-col">
       <div className="bg-white border-b border-gray-100 px-4 pt-12 pb-4 flex items-center gap-3 shrink-0">
         <button
           onClick={onClose}

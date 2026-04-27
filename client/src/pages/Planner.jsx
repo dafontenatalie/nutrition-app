@@ -408,10 +408,8 @@ export default function Planner() {
       {/* Protein selector sheet */}
       {mode === 'selectProteins' && (
         <BottomSheet title="Choose Protein Types" onClose={() => setMode('view')}>
-          <p className="text-sm text-gray-400 mb-4">Select up to 3 protein types for this week's plan.</p>
-          {allProteinTypes.length === 0 ? (
-            <p className="text-sm text-gray-400">Sync recipes from Notion first to see protein types.</p>
-          ) : (
+          <p className="text-sm text-gray-400 mb-4">Select up to 3 protein types for this week's plan, or skip to auto-select.</p>
+          {allProteinTypes.length > 0 ? (
             <div className="flex flex-wrap gap-2 mb-6">
               {allProteinTypes.map(pt => {
                 const sel = selectedProteins.includes(pt)
@@ -432,12 +430,13 @@ export default function Planner() {
                 )
               })}
             </div>
-          )}
-          {allProteinTypes.length === 0 && (
-            <p className="text-xs text-gray-300 mb-4">All protein types will be used if none selected.</p>
-          )}
-          {allProteinTypes.length > 0 && selectedProteins.length === 0 && (
-            <p className="text-xs text-gray-400 mb-4">None selected — top 3 by availability will be used.</p>
+          ) : null}
+          {selectedProteins.length === 0 && (
+            <p className="text-xs text-gray-400 mb-4">
+              {allProteinTypes.length === 0
+                ? 'Top protein types will be picked automatically from your recipes.'
+                : 'None selected — top 3 by availability will be used.'}
+            </p>
           )}
           <button
             onClick={handleGenerate}

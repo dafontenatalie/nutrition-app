@@ -12,10 +12,10 @@ router.get('/sync-recipes', async (_req, res) => {
     const upsert = db.prepare(`
       INSERT OR REPLACE INTO recipes
         (id, name, type, calories, protein, carbs, fat, ingredients, tags,
-         protein_type, nutritionist_approved, notion_last_edited, synced_at)
+         protein_type, nutritionist_approved, notion_url, notion_last_edited, synced_at)
       VALUES
         (@id, @name, @type, @calories, @protein, @carbs, @fat, @ingredients, @tags,
-         @protein_type, @nutritionist_approved, @notion_last_edited, @synced_at)
+         @protein_type, @nutritionist_approved, @notion_url, @notion_last_edited, @synced_at)
     `);
 
     runTransaction(db, () => {

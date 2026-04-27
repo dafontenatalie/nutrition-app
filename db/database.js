@@ -31,6 +31,7 @@ function initDb() {
       calories REAL, protein REAL, carbs REAL, fat REAL,
       ingredients TEXT, tags TEXT, protein_type TEXT,
       nutritionist_approved INTEGER DEFAULT 0,
+      notion_url TEXT,
       notion_last_edited TEXT, synced_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS meal_plans (
@@ -46,6 +47,8 @@ function initDb() {
       checked INTEGER DEFAULT 0, UNIQUE(week_start, item_key)
     );
   `);
+  // add notion_url column if it doesn't exist yet (migration)
+  try { db.exec('ALTER TABLE recipes ADD COLUMN notion_url TEXT'); } catch {}
   console.log('Database ready at', DB_PATH);
 }
 

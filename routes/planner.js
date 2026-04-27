@@ -66,7 +66,7 @@ router.get('/plan/:weekStart', (req, res) => {
   const db = getDb();
   const rows = db.prepare(`
     SELECT mp.week_start, mp.day_index, mp.meal_slot, mp.recipe_id,
-           r.name, r.type, r.calories, r.protein, r.carbs, r.fat, r.protein_type
+           r.name, r.type, r.calories, r.protein, r.carbs, r.fat, r.protein_type, r.notion_url
     FROM meal_plans mp
     LEFT JOIN recipes r ON mp.recipe_id = r.id
     WHERE mp.week_start = ?

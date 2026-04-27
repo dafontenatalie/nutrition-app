@@ -105,11 +105,19 @@ export default function Today() {
             {SLOTS.map(slot => {
               const entry = meals[slot]
               const meta = SLOT_META[slot]
-              return (
-                <div key={slot} className={`rounded-2xl border p-4 ${entry ? meta.color : 'bg-gray-50 border-gray-100'}`}>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${entry ? meta.dot : 'bg-gray-300'}`} />
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{meta.label}</span>
+              const cardClass = `rounded-2xl border p-4 ${entry ? meta.color : 'bg-gray-50 border-gray-100'}`
+              const inner = (
+                <>
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${entry ? meta.dot : 'bg-gray-300'}`} />
+                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{meta.label}</span>
+                    </div>
+                    {entry?.notion_url && (
+                      <svg className="w-3.5 h-3.5 text-gray-300" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                      </svg>
+                    )}
                   </div>
                   {entry ? (
                     <div className="pl-4">
@@ -127,8 +135,12 @@ export default function Today() {
                   ) : (
                     <p className="pl-4 text-sm text-gray-300">Not planned</p>
                   )}
-                </div>
+                </>
               )
+
+              return entry?.notion_url
+                ? <a key={slot} href={entry.notion_url} target="_blank" rel="noreferrer" className={cardClass}>{inner}</a>
+                : <div key={slot} className={cardClass}>{inner}</div>
             })}
           </div>
         </>

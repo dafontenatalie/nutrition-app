@@ -90,6 +90,7 @@ function pageToRecipe(page) {
     tags: JSON.stringify(multiSelect(p.Tags)),
     protein_type: select(p['Protein Type']) ?? deriveProteinType(name),
     nutritionist_approved: 1,
+    notion_url: page.url ?? null,
     notion_last_edited: page.last_edited_time,
   };
 }

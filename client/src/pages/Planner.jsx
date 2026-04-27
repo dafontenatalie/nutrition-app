@@ -420,7 +420,7 @@ export default function Planner() {
 
       {/* Protein selector sheet */}
       {mode === 'selectProteins' && (
-        <BottomSheet title="Generate Plan" onClose={() => setMode('view')}>
+        <BottomSheet title="This week's proteins" onClose={() => setMode('view')}>
           {generateError && (
             <ErrorBanner
               message={generateError}
@@ -433,22 +433,23 @@ export default function Planner() {
               Syncing recipes…
             </div>
           )}
-          {allProteinTypes.length > 0 && (
+          {allProteinTypes.length > 0 ? (
             <>
-              <p className="text-sm text-gray-500 mb-3">Filter by protein type (optional, up to 3):</p>
-              <div className="flex flex-wrap gap-2 mb-4">
+              <p className="text-sm text-gray-500 mb-4">Which proteins do you want this week? Pick up to 3.</p>
+              <div className="flex flex-wrap gap-2 mb-6">
                 {allProteinTypes.map(pt => {
                   const sel = selectedProteins.includes(pt)
+                  const maxed = !sel && selectedProteins.length >= 3
                   return (
                     <button
                       key={pt}
-                      onClick={() => toggleProtein(pt)}
-                      className={`px-4 py-2 rounded-full text-sm font-medium border transition-colors ${
+                      onClick={() => !maxed && toggleProtein(pt)}
+                      className={`px-4 py-2.5 rounded-full text-sm font-semibold border transition-colors ${
                         sel
                           ? 'bg-green-600 text-white border-green-600'
-                          : selectedProteins.length >= 3
+                          : maxed
                             ? 'bg-gray-50 text-gray-300 border-gray-100'
-                            : 'bg-white text-gray-600 border-gray-200 active:bg-green-50 active:border-green-300'
+                            : 'bg-white text-gray-700 border-gray-200 active:bg-green-50 active:border-green-400'
                       }`}
                     >
                       {pt}
@@ -456,13 +457,15 @@ export default function Planner() {
                   )
                 })}
               </div>
+              {selectedProteins.length === 0 && (
+                <p className="text-xs text-gray-400 mb-5">None selected — all available proteins will be used.</p>
+              )}
             </>
+          ) : (
+            <p className="text-sm text-gray-400 mb-5">
+              {syncing ? '' : 'No protein types found — the plan will use all available recipes.'}
+            </p>
           )}
-          <p className="text-xs text-gray-400 mb-5">
-            {selectedProteins.length === 0
-              ? 'All protein types will be used.'
-              : `Using: ${selectedProteins.join(', ')}`}
-          </p>
           <button
             onClick={handleGenerate}
             disabled={generating || syncing}

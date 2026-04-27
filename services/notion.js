@@ -49,11 +49,33 @@ function checkbox(prop) {
   return prop.checkbox ?? false;
 }
 
+const PROTEIN_KEYWORDS = [
+  { type: 'Chicken',  words: ['chicken', 'pollo'] },
+  { type: 'Fish',     words: ['salmon', 'dourada', 'dorada', 'trucha', 'trout', 'cod', 'tuna', 'tilapia', 'sea bass', 'seabass', 'halibut', 'sardine', 'anchovy', 'mackerel', 'hake', 'merluza'] },
+  { type: 'Shrimp',   words: ['shrimp', 'prawn', 'gambas'] },
+  { type: 'Beef',     words: ['beef', 'steak', 'veal', 'ternera'] },
+  { type: 'Pork',     words: ['pork', 'cerdo', 'bacon', 'ham', 'jamón', 'jamon'] },
+  { type: 'Turkey',   words: ['turkey', 'pavo'] },
+  { type: 'Eggs',     words: ['egg', 'eggs', 'omelette', 'omelet', 'frittata', 'quiche'] },
+  { type: 'Tofu',     words: ['tofu', 'tempeh'] },
+  { type: 'Legumes',  words: ['lentil', 'chickpea', 'bean', 'beans', 'lentils', 'hummus'] },
+];
+
+function deriveProteinType(name) {
+  if (!name) return null;
+  const lower = name.toLowerCase();
+  for (const { type, words } of PROTEIN_KEYWORDS) {
+    if (words.some(w => lower.includes(w))) return type;
+  }
+  return null;
+}
+
 function pageToRecipe(page) {
   const p = page.properties;
+  const name = text(p.Name) || 'Untitled';
   return {
     id: page.id,
-    name: text(p.Name) || 'Untitled',
+    name,
     type: multiSelectFirst(p.Type),
     calories: number(p.Calories),
     protein: number(p.Protein),
@@ -61,8 +83,8 @@ function pageToRecipe(page) {
     fat: number(p.Fat),
     ingredients: null,
     tags: JSON.stringify(multiSelect(p.Tags)),
-    protein_type: null,
-    nutritionist_approved: 1, // all recipes in this database are considered approved
+    protein_type: deriveProteinType(name),
+    nutritionist_approved: 1,
     notion_last_edited: page.last_edited_time,
   };
 }

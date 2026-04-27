@@ -70,6 +70,11 @@ function deriveProteinType(name) {
   return null;
 }
 
+function select(prop) {
+  if (!prop || prop.type !== 'select') return null;
+  return prop.select?.name ?? null;
+}
+
 function pageToRecipe(page) {
   const p = page.properties;
   const name = text(p.Name) || 'Untitled';
@@ -83,7 +88,7 @@ function pageToRecipe(page) {
     fat: number(p.Fat),
     ingredients: null,
     tags: JSON.stringify(multiSelect(p.Tags)),
-    protein_type: deriveProteinType(name),
+    protein_type: select(p['Protein Type']) ?? deriveProteinType(name),
     nutritionist_approved: 1,
     notion_last_edited: page.last_edited_time,
   };

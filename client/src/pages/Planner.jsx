@@ -4,12 +4,14 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack', 'dessert']
 
 const SLOT_META = {
-  breakfast: { label: 'Breakfast', color: 'text-amber-500' },
-  lunch:     { label: 'Lunch',     color: 'text-sky-500' },
-  dinner:    { label: 'Dinner',    color: 'text-violet-500' },
-  snack:     { label: 'Snack',     color: 'text-emerald-500' },
-  dessert:   { label: 'Dessert',   color: 'text-pink-500' },
+  breakfast: { label: 'Breakfast', color: 'text-amber-500', bg: 'bg-amber-50', border: 'border-amber-100' },
+  lunch:     { label: 'Lunch',     color: 'text-sky-500',   bg: 'bg-sky-50',   border: 'border-sky-100' },
+  dinner:    { label: 'Dinner',    color: 'text-violet-500',bg: 'bg-violet-50',border: 'border-violet-100' },
+  snack:     { label: 'Snack',     color: 'text-emerald-500',bg:'bg-emerald-50',border:'border-emerald-100'},
+  dessert:   { label: 'Dessert',   color: 'text-pink-500',  bg: 'bg-pink-50',  border: 'border-pink-100' },
 }
+
+const SLOT_TARGETS = { breakfast: 280, lunch: 350, dinner: 390, snack: 280, dessert: 100 }
 
 function getWeekStart(date = new Date()) {
   const d = new Date(date)
@@ -28,19 +30,22 @@ function formatWeekRange(weekStart) {
 
 function CalBar({ calories, protein }) {
   const pct = Math.min(100, Math.round((calories / 1480) * 100))
+  const calOk = Math.abs(calories - 1480) <= 100
   const protOk = protein >= 108
-  if (!calories) return null
+  if (!calories && !protein) return null
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 mt-2">
       <div className="flex justify-between text-xs">
-        <span className="text-gray-400">{Math.round(calories)} / 1480 kcal</span>
+        <span className={calOk ? 'text-green-600 font-semibold' : 'text-gray-400'}>
+          {Math.round(calories)} kcal{calOk ? ' ✓' : ' / 1480'}
+        </span>
         <span className={protOk ? 'text-green-600 font-semibold' : 'text-orange-500'}>
-          {Math.round(protein)}g{protOk ? ' ✓' : ' / 108g prot'}
+          {Math.round(protein)}g prot{protOk ? ' ✓' : ''}
         </span>
       </div>
       <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${pct >= 95 ? 'bg-green-500' : pct >= 70 ? 'bg-amber-400' : 'bg-gray-300'}`}
+          className={`h-full rounded-full transition-all ${calOk ? 'bg-green-500' : pct >= 70 ? 'bg-amber-400' : 'bg-gray-300'}`}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -48,39 +53,89 @@ function CalBar({ calories, protein }) {
   )
 }
 
+function BottomSheet({ title, onClose, children }) {
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col justify-end">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="relative bg-white rounded-t-3xl max-h-[80vh] flex flex-col shadow-xl">
+        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-gray-100 shrink-0">
+          <h3 className="font-bold text-gray-900">{title}</h3>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div className="overflow-y-auto flex-1 px-5 py-4">{children}</div>
+      </div>
+    </div>
+  )
+}
+
 export default function Planner() {
   const [weekStart, setWeekStart] = useState(getWeekStart())
-  const [plan, setPlan] = useState([])
-  const [recipes, setRecipes] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [generating, setGenerating] = useState(false)
-  const [editSlot, setEditSlot] = useState(null) // "dayIndex-slot"
 
+  // Saved plan: flat rows from GET /api/plan/:weekStart
+  const [savedRows, setSavedRows] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  // Preview plan: from POST /api/plan/generate
+  const [previewPlan, setPreviewPlan] = useState(null) // array of day objects
+  const [allProteinTypes, setAllProteinTypes] = useState([])
+
+  // Mode: 'view' | 'selectProteins' | 'preview'
+  const [mode, setMode] = useState('view')
+  const [generating, setGenerating] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [selectedProteins, setSelectedProteins] = useState([])
+
+  // Swap sheet
+  const [swapTarget, setSwapTarget] = useState(null) // { dayIndex, slot, name, currentId }
+  const [swapOptions, setSwapOptions] = useState([])
+  const [loadingSwap, setLoadingSwap] = useState(false)
+
+  // Fetch protein types from recipes on mount
   useEffect(() => {
-    fetch('/api/recipes').then(r => r.json()).then(data => setRecipes(Array.isArray(data) ? data : []))
+    fetch('/api/recipes')
+      .then(r => r.json())
+      .then(data => {
+        const pts = [...new Set(
+          (Array.isArray(data) ? data : [])
+            .filter(r => r.nutritionist_approved && r.protein_type)
+            .map(r => r.protein_type)
+        )].sort()
+        setAllProteinTypes(pts)
+      })
+      .catch(() => {})
   }, [])
 
-  const loadPlan = useCallback(() => {
+  const loadSaved = useCallback(() => {
     setLoading(true)
     fetch(`/api/plan/${weekStart}`)
       .then(r => r.json())
-      .then(data => { setPlan(Array.isArray(data) ? data : []); setLoading(false) })
+      .then(data => { setSavedRows(Array.isArray(data) ? data : []); setLoading(false) })
       .catch(() => setLoading(false))
   }, [weekStart])
 
-  useEffect(() => { loadPlan() }, [loadPlan])
+  useEffect(() => {
+    loadSaved()
+    setPreviewPlan(null)
+    setMode('view')
+  }, [loadSaved, weekStart])
 
-  async function generate() {
+  async function handleGenerate() {
     setGenerating(true)
     try {
       const res = await fetch('/api/plan/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ weekStart }),
+        body: JSON.stringify({ weekStart, preferredProteins: selectedProteins }),
       })
       const data = await res.json()
       if (data.error) { alert(data.error); return }
-      loadPlan()
+      setPreviewPlan(data.plan)
+      setAllProteinTypes(data.allProteinTypes || [])
+      setMode('preview')
     } catch (err) {
       alert(err.message)
     } finally {
@@ -88,14 +143,99 @@ export default function Planner() {
     }
   }
 
-  async function assignRecipe(dayIndex, slot, recipeId) {
+  async function handleSave() {
+    if (!previewPlan) return
+    setSaving(true)
+    try {
+      await fetch('/api/plan/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ weekStart, plan: previewPlan }),
+      })
+      setMode('view')
+      setPreviewPlan(null)
+      loadSaved()
+    } catch (err) {
+      alert(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function handleDiscard() {
+    setPreviewPlan(null)
+    setMode('view')
+  }
+
+  async function openSwap(dayIndex, slot, currentId, currentName) {
+    setSwapTarget({ dayIndex, slot, currentId, currentName })
+    setSwapOptions([])
+    setLoadingSwap(true)
+
+    if (mode === 'preview') {
+      // For preview: fetch all approved recipes for slot sorted by calorie proximity
+      try {
+        const res = await fetch('/api/recipes')
+        const all = await res.json()
+        const target = SLOT_TARGETS[slot] || 300
+        const opts = (Array.isArray(all) ? all : [])
+          .filter(r => r.nutritionist_approved && r.type === slot && r.id !== currentId)
+          .sort((a, b) =>
+            Math.abs((a.calories ?? target) - target) - Math.abs((b.calories ?? target) - target)
+          )
+          .slice(0, 6)
+          .map(r => ({ id: r.id, name: r.name, calories: r.calories, protein: r.protein, protein_type: r.protein_type }))
+        setSwapOptions(opts)
+      } catch {
+        setSwapOptions([])
+      }
+    } else {
+      try {
+        const res = await fetch('/api/plan/swap', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ weekStart, dayIndex, slot, currentRecipeId: currentId }),
+        })
+        const data = await res.json()
+        setSwapOptions(Array.isArray(data.alternatives) ? data.alternatives : [])
+      } catch {
+        setSwapOptions([])
+      }
+    }
+    setLoadingSwap(false)
+  }
+
+  function applyPreviewSwap(dayIndex, slot, newMeal) {
+    setPreviewPlan(prev =>
+      prev.map(day => {
+        if (day.day_index !== dayIndex) return day
+        const meals = { ...day.meals, [slot]: newMeal }
+        const values = Object.values(meals)
+        const cal = values.reduce((s, m) => s + (m?.calories || 0), 0)
+        const prot = values.reduce((s, m) => s + (m?.protein || 0), 0)
+        return {
+          ...day,
+          meals,
+          totals: {
+            calories: Math.round(cal),
+            protein: Math.round(prot),
+            calories_ok: Math.abs(cal - 1480) <= 100,
+            protein_ok: prot >= 108,
+          },
+        }
+      })
+    )
+    setSwapTarget(null)
+  }
+
+  async function applySavedSwap(dayIndex, slot, recipeId) {
     await fetch(`/api/plan/${weekStart}/${dayIndex}/${slot}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recipeId }),
     })
-    loadPlan()
-    setEditSlot(null)
+    setSwapTarget(null)
+    loadSaved()
   }
 
   function shiftWeek(delta) {
@@ -104,40 +244,75 @@ export default function Planner() {
     setWeekStart(d.toISOString().split('T')[0])
   }
 
-  // Build lookup: dayIndex -> slot -> entry
-  const planMap = {}
-  plan.forEach(e => {
-    if (!planMap[e.day_index]) planMap[e.day_index] = {}
-    planMap[e.day_index][e.meal_slot] = e
+  function toggleProtein(pt) {
+    setSelectedProteins(prev =>
+      prev.includes(pt)
+        ? prev.filter(x => x !== pt)
+        : prev.length < 3 ? [...prev, pt] : prev
+    )
+  }
+
+  // Build maps for view mode
+  const savedMap = {}
+  savedRows.forEach(e => {
+    if (!savedMap[e.day_index]) savedMap[e.day_index] = {}
+    savedMap[e.day_index][e.meal_slot] = e
+  })
+  const savedTotals = {}
+  savedRows.forEach(e => {
+    if (!savedTotals[e.day_index]) savedTotals[e.day_index] = { calories: 0, protein: 0 }
+    savedTotals[e.day_index].calories += e.calories || 0
+    savedTotals[e.day_index].protein += e.protein || 0
   })
 
-  // Daily totals
-  const totals = {}
-  plan.forEach(e => {
-    if (!totals[e.day_index]) totals[e.day_index] = { calories: 0, protein: 0 }
-    totals[e.day_index].calories += e.calories || 0
-    totals[e.day_index].protein += e.protein || 0
-  })
+  const isPreview = mode === 'preview' && previewPlan
 
   return (
     <div className="max-w-md mx-auto px-4 pt-6">
+
+      {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-gray-900">Planner</h1>
-        <button
-          onClick={generate}
-          disabled={generating}
-          className="flex items-center gap-2 bg-green-600 text-white text-sm font-semibold px-4 py-2.5 rounded-xl disabled:opacity-60 active:scale-95 transition-transform shadow-sm"
-        >
-          {generating ? (
-            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-          ) : (
+        {isPreview ? (
+          <div className="flex gap-2">
+            <button
+              onClick={handleDiscard}
+              className="text-sm font-semibold px-3 py-2 rounded-xl border border-gray-200 text-gray-500 active:bg-gray-50"
+            >
+              Discard
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="flex items-center gap-1.5 bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl disabled:opacity-60 active:scale-95 transition-transform shadow-sm"
+            >
+              {saving && <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+              {saving ? 'Saving…' : 'Save Plan'}
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => { setSelectedProteins([]); setMode('selectProteins') }}
+            className="flex items-center gap-2 bg-green-600 text-white text-sm font-semibold px-4 py-2.5 rounded-xl active:scale-95 transition-transform shadow-sm"
+          >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
             </svg>
-          )}
-          {generating ? 'Generating…' : 'Generate'}
-        </button>
+            Generate
+          </button>
+        )}
       </div>
+
+      {/* Preview banner */}
+      {isPreview && (
+        <div className="mb-4 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3">
+          <svg className="w-5 h-5 text-amber-500 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+          <p className="text-sm text-amber-700 font-medium">Preview — tap any meal to swap, then save.</p>
+        </div>
+      )}
 
       {/* Week nav */}
       <div className="flex items-center justify-between mb-5 bg-white rounded-2xl px-4 py-3 shadow-sm border border-gray-100">
@@ -146,73 +321,73 @@ export default function Planner() {
         <button onClick={() => shiftWeek(1)} className="p-1 text-gray-400 active:text-gray-700 text-xl font-light">›</button>
       </div>
 
-      {loading ? (
+      {loading && !isPreview ? (
         <div className="flex justify-center py-16">
           <div className="w-8 h-8 border-2 border-green-100 border-t-green-600 rounded-full animate-spin" />
         </div>
       ) : (
-        <div className="flex flex-col gap-4 pb-6">
+        <div className="flex flex-col gap-4 pb-24">
           {DAYS.map((dayLabel, dayIndex) => {
-            const t = totals[dayIndex] || { calories: 0, protein: 0 }
+            const dayData = isPreview
+              ? previewPlan.find(d => d.day_index === dayIndex)
+              : null
+            const t = isPreview
+              ? (dayData?.totals || { calories: 0, protein: 0 })
+              : (savedTotals[dayIndex] || { calories: 0, protein: 0 })
+
             return (
               <div key={dayIndex} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="px-4 pt-3 pb-2 border-b border-gray-50">
-                  <h3 className="font-bold text-gray-900 mb-2">{dayLabel}</h3>
+                <div className="px-4 pt-3 pb-3 border-b border-gray-50">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-gray-900">{dayLabel}</h3>
+                    {isPreview && dayData?.totals && (
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${dayData.totals.calories_ok && dayData.totals.protein_ok ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+                        {dayData.totals.calories_ok && dayData.totals.protein_ok ? 'On track' : 'Off target'}
+                      </span>
+                    )}
+                  </div>
                   <CalBar calories={t.calories} protein={t.protein} />
                 </div>
+
                 <div className="divide-y divide-gray-50">
                   {SLOTS.map(slot => {
-                    const entry = planMap[dayIndex]?.[slot]
-                    const key = `${dayIndex}-${slot}`
-                    const isEditing = editSlot === key
                     const meta = SLOT_META[slot]
-
-                    if (isEditing) {
-                      const opts = recipes.filter(r => r.type === slot)
-                      return (
-                        <div key={slot} className="px-4 py-3 bg-gray-50">
-                          <div className="flex items-center justify-between mb-2">
-                            <span className={`text-xs font-semibold uppercase tracking-wide ${meta.color}`}>{meta.label}</span>
-                            <button onClick={() => setEditSlot(null)} className="text-xs text-gray-400 px-2 py-1 rounded-lg bg-white border border-gray-200">Cancel</button>
-                          </div>
-                          {opts.length === 0 ? (
-                            <p className="text-sm text-gray-400">No {slot} recipes synced yet.</p>
-                          ) : (
-                            <div className="flex flex-col gap-1.5 max-h-52 overflow-y-auto">
-                              {opts.map(r => (
-                                <button
-                                  key={r.id}
-                                  onClick={() => assignRecipe(dayIndex, slot, r.id)}
-                                  className="flex items-center justify-between w-full text-left px-3 py-2.5 bg-white rounded-xl border border-gray-100 active:border-green-400 active:bg-green-50 transition-colors"
-                                >
-                                  <span className="text-sm text-gray-800 font-medium">{r.name}</span>
-                                  <span className="text-xs text-gray-400 shrink-0 ml-2">{r.calories} kcal</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )
+                    let entry = null
+                    if (isPreview) {
+                      const m = dayData?.meals?.[slot]
+                      if (m) entry = { name: m.name, calories: m.calories, protein: m.protein, protein_type: m.protein_type, id: m.id }
+                    } else {
+                      const e = savedMap[dayIndex]?.[slot]
+                      if (e) entry = e
                     }
+
+                    const currentId = entry?.id
+                    const currentName = entry?.name
 
                     return (
                       <button
                         key={slot}
-                        onClick={() => setEditSlot(key)}
-                        className="w-full text-left px-4 py-3 flex items-center gap-3 active:bg-gray-50 group"
+                        onClick={() => entry && openSwap(dayIndex, slot, currentId, currentName)}
+                        className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors ${entry ? 'active:bg-gray-50' : ''}`}
                       >
-                        <span className={`text-xs font-semibold w-16 shrink-0 ${meta.color}`}>{meta.label}</span>
+                        <span className={`text-xs font-semibold w-16 shrink-0 pt-0.5 ${meta.color}`}>{meta.label}</span>
                         {entry ? (
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-800 truncate">{entry.name}</p>
-                            <p className="text-xs text-gray-400 mt-0.5">{entry.calories} kcal · {entry.protein}g prot</p>
+                            <p className="text-sm font-medium text-gray-800 leading-snug">{entry.name}</p>
+                            <div className="flex gap-2 mt-1 text-xs text-gray-400">
+                              {entry.calories != null && <span>{entry.calories} kcal</span>}
+                              {entry.protein != null && <span>{entry.protein}g prot</span>}
+                              {entry.protein_type && <span className="text-gray-300">· {entry.protein_type}</span>}
+                            </div>
                           </div>
                         ) : (
-                          <span className="text-sm text-gray-300 flex-1">Tap to assign</span>
+                          <span className="text-sm text-gray-200 flex-1 pt-0.5">—</span>
                         )}
-                        <svg className="w-4 h-4 text-gray-200 group-active:text-gray-400 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                        </svg>
+                        {entry && (
+                          <svg className="w-4 h-4 text-gray-200 shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                          </svg>
+                        )}
                       </button>
                     )
                   })}
@@ -220,7 +395,111 @@ export default function Planner() {
               </div>
             )
           })}
+
+          {!isPreview && savedRows.length === 0 && (
+            <div className="text-center py-12">
+              <p className="text-gray-400 text-sm">No plan for this week yet.</p>
+              <p className="text-gray-300 text-xs mt-1">Tap Generate to create one.</p>
+            </div>
+          )}
         </div>
+      )}
+
+      {/* Protein selector sheet */}
+      {mode === 'selectProteins' && (
+        <BottomSheet title="Choose Protein Types" onClose={() => setMode('view')}>
+          <p className="text-sm text-gray-400 mb-4">Select up to 3 protein types for this week's plan.</p>
+          {allProteinTypes.length === 0 ? (
+            <p className="text-sm text-gray-400">Sync recipes from Notion first to see protein types.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2 mb-6">
+              {allProteinTypes.map(pt => {
+                const sel = selectedProteins.includes(pt)
+                return (
+                  <button
+                    key={pt}
+                    onClick={() => toggleProtein(pt)}
+                    className={`px-4 py-2 rounded-full text-sm font-medium border transition-colors ${
+                      sel
+                        ? 'bg-green-600 text-white border-green-600'
+                        : selectedProteins.length >= 3
+                          ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed'
+                          : 'bg-white text-gray-600 border-gray-200 active:bg-green-50 active:border-green-300'
+                    }`}
+                  >
+                    {pt}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {allProteinTypes.length === 0 && (
+            <p className="text-xs text-gray-300 mb-4">All protein types will be used if none selected.</p>
+          )}
+          {allProteinTypes.length > 0 && selectedProteins.length === 0 && (
+            <p className="text-xs text-gray-400 mb-4">None selected — top 3 by availability will be used.</p>
+          )}
+          <button
+            onClick={handleGenerate}
+            disabled={generating}
+            className="w-full bg-green-600 text-white font-semibold py-3.5 rounded-2xl disabled:opacity-60 flex items-center justify-center gap-2 active:scale-95 transition-transform"
+          >
+            {generating && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+            {generating ? 'Generating…' : 'Generate Plan'}
+          </button>
+        </BottomSheet>
+      )}
+
+      {/* Swap sheet */}
+      {swapTarget && (
+        <BottomSheet
+          title={`Swap ${SLOT_META[swapTarget.slot]?.label}`}
+          onClose={() => setSwapTarget(null)}
+        >
+          {swapTarget.currentName && (
+            <p className="text-xs text-gray-400 mb-3">Current: <span className="font-medium text-gray-600">{swapTarget.currentName}</span></p>
+          )}
+          {loadingSwap ? (
+            <div className="flex justify-center py-8">
+              <div className="w-6 h-6 border-2 border-green-100 border-t-green-600 rounded-full animate-spin" />
+            </div>
+          ) : swapOptions.length === 0 ? (
+            <p className="text-sm text-gray-400 py-4 text-center">No alternatives available for this slot.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {swapOptions.map(opt => (
+                <button
+                  key={opt.id}
+                  onClick={() => {
+                    if (isPreview) {
+                      applyPreviewSwap(swapTarget.dayIndex, swapTarget.slot, {
+                        id: opt.id,
+                        name: opt.name,
+                        calories: opt.calories,
+                        protein: opt.protein,
+                        carbs: opt.carbs ?? null,
+                        fat: opt.fat ?? null,
+                        protein_type: opt.protein_type ?? null,
+                      })
+                    } else {
+                      applySavedSwap(swapTarget.dayIndex, swapTarget.slot, opt.id)
+                    }
+                  }}
+                  className="flex items-center justify-between w-full text-left px-4 py-3.5 bg-gray-50 rounded-2xl active:bg-green-50 active:border-green-200 border border-transparent transition-colors"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-gray-800">{opt.name}</p>
+                    {opt.protein_type && <p className="text-xs text-gray-400 mt-0.5">{opt.protein_type}</p>}
+                  </div>
+                  <div className="text-right shrink-0 ml-4">
+                    {opt.calories != null && <p className="text-sm font-medium text-gray-600">{opt.calories} kcal</p>}
+                    {opt.protein != null && <p className="text-xs text-gray-400">{opt.protein}g prot</p>}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </BottomSheet>
       )}
     </div>
   )

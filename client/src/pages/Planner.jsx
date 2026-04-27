@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack', 'dessert']
+const SLOTS = ['breakfast', 'lunch', 'snack', 'dinner', 'dessert']
 
 const SLOT_META = {
   breakfast: { label: 'Breakfast', color: 'text-amber-500' },
@@ -298,6 +298,7 @@ export default function Planner() {
 
   const savedMap = {}
   savedRows.forEach(e => {
+    if (!e.name) return
     if (!savedMap[e.day_index]) savedMap[e.day_index] = {}
     savedMap[e.day_index][e.meal_slot] = e
   })

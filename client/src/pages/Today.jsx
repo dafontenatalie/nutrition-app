@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 
-const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack', 'dessert']
+const SLOTS = ['breakfast', 'lunch', 'snack', 'dinner', 'dessert']
 
 const SLOT_META = {
   breakfast: { label: 'Breakfast', color: 'bg-amber-50 border-amber-100', dot: 'bg-amber-400' },
@@ -58,7 +58,7 @@ export default function Today() {
       .then(data => {
         const today = {}
         ;(Array.isArray(data) ? data : [])
-          .filter(e => e.day_index === dayIndex)
+          .filter(e => e.day_index === dayIndex && e.name)
           .forEach(e => { today[e.meal_slot] = e })
         setMeals(today)
         setLoading(false)

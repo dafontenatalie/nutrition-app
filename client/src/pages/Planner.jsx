@@ -53,7 +53,7 @@ function CalBar({ calories, protein }) {
   )
 }
 
-function BottomSheet({ title, onClose, children }) {
+function BottomSheet({ title, onClose, children, footer }) {
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
@@ -70,6 +70,11 @@ function BottomSheet({ title, onClose, children }) {
           </button>
         </div>
         <div className="overflow-y-auto flex-1 px-5 py-4">{children}</div>
+        {footer && (
+          <div className="px-5 pb-8 pt-3 border-t border-gray-100 shrink-0 bg-white">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -420,7 +425,20 @@ export default function Planner() {
 
       {/* Protein selector sheet */}
       {mode === 'selectProteins' && (
-        <BottomSheet title="This week's proteins" onClose={() => setMode('view')}>
+        <BottomSheet
+          title="This week's proteins"
+          onClose={() => setMode('view')}
+          footer={
+            <button
+              onClick={handleGenerate}
+              disabled={generating || syncing}
+              className="w-full bg-green-600 text-white font-semibold py-3.5 rounded-2xl disabled:opacity-60 flex items-center justify-center gap-2 active:scale-95 transition-transform"
+            >
+              {generating && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+              {generating ? 'Generating…' : 'Generate Plan'}
+            </button>
+          }
+        >
           {generateError && (
             <ErrorBanner
               message={generateError}
@@ -436,7 +454,7 @@ export default function Planner() {
           {allProteinTypes.length > 0 ? (
             <>
               <p className="text-sm text-gray-500 mb-4">Which proteins do you want this week? Pick up to 3.</p>
-              <div className="flex flex-wrap gap-2 mb-6">
+              <div className="flex flex-wrap gap-2">
                 {allProteinTypes.map(pt => {
                   const sel = selectedProteins.includes(pt)
                   const maxed = !sel && selectedProteins.length >= 3
@@ -458,22 +476,14 @@ export default function Planner() {
                 })}
               </div>
               {selectedProteins.length === 0 && (
-                <p className="text-xs text-gray-400 mb-5">None selected — all available proteins will be used.</p>
+                <p className="text-xs text-gray-400 mt-4">None selected — all available proteins will be used.</p>
               )}
             </>
           ) : (
-            <p className="text-sm text-gray-400 mb-5">
+            <p className="text-sm text-gray-400">
               {syncing ? '' : 'No protein types found — the plan will use all available recipes.'}
             </p>
           )}
-          <button
-            onClick={handleGenerate}
-            disabled={generating || syncing}
-            className="w-full bg-green-600 text-white font-semibold py-3.5 rounded-2xl disabled:opacity-60 flex items-center justify-center gap-2 active:scale-95 transition-transform"
-          >
-            {generating && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-            {generating ? 'Generating…' : 'Generate Plan'}
-          </button>
         </BottomSheet>
       )}
 

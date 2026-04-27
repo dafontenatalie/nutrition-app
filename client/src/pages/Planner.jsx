@@ -32,6 +32,7 @@ function CalBar({ calories, protein }) {
   const calPct  = Math.min(100, Math.round((calories / 1480) * 100))
   const protPct = Math.min(100, Math.round((protein  / 108)  * 100))
   const calOk   = Math.abs(calories - 1480) <= 100
+  const calOver = calories > 1580
   const protOk  = protein >= 108
   if (!calories && !protein) return null
   return (
@@ -39,13 +40,13 @@ function CalBar({ calories, protein }) {
       <div>
         <div className="flex justify-between text-xs mb-1">
           <span className="text-gray-400">Calories</span>
-          <span className={calOk ? 'text-green-600 font-semibold' : 'text-gray-500'}>
+          <span className={calOk ? 'text-green-600 font-semibold' : calOver ? 'text-orange-500' : 'text-gray-500'}>
             {Math.round(calories)} / 1480 kcal{calOk ? ' ✓' : ''}
           </span>
         </div>
         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all ${calOk ? 'bg-green-500' : calPct >= 70 ? 'bg-amber-400' : 'bg-gray-300'}`}
+            className={`h-full rounded-full transition-all ${calOk ? 'bg-green-500' : calOver ? 'bg-amber-400' : 'bg-gray-300'}`}
             style={{ width: `${calPct}%` }}
           />
         </div>

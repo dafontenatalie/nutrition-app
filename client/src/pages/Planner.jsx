@@ -69,29 +69,29 @@ function CalBar({ calories, protein }) {
   )
 }
 
-function BottomSheet({ title, onClose, children, footer }) {
+function FullPage({ title, subtitle, onClose, children, footer }) {
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-t-3xl max-h-[80vh] flex flex-col shadow-xl">
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-gray-100 shrink-0">
-          <h3 className="font-bold text-gray-900">{title}</h3>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+    <div className="fixed inset-0 z-50 bg-gray-50 flex flex-col">
+      <div className="bg-white border-b border-gray-100 px-4 pt-12 pb-4 flex items-center gap-3 shrink-0">
+        <button
+          onClick={onClose}
+          className="w-9 h-9 flex items-center justify-center rounded-full bg-gray-100 active:bg-gray-200 shrink-0"
+        >
+          <svg className="w-5 h-5 text-gray-700" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <div>
+          <h2 className="font-bold text-gray-900 text-lg">{title}</h2>
+          {subtitle && <p className="text-sm text-gray-400 mt-0.5">{subtitle}</p>}
         </div>
-        <div className="overflow-y-auto flex-1 px-5 py-4">{children}</div>
-        {footer && (
-          <div className="px-5 pb-8 pt-3 border-t border-gray-100 shrink-0 bg-white">
-            {footer}
-          </div>
-        )}
       </div>
+      <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
+      {footer && (
+        <div className="px-4 pb-8 pt-3 border-t border-gray-100 shrink-0 bg-white">
+          {footer}
+        </div>
+      )}
     </div>
   )
 }
@@ -282,6 +282,23 @@ export default function Planner() {
     loadSaved()
   }
 
+  function handleSwapSelect(opt) {
+    const isPreview = mode === 'preview' && !!previewPlan
+    if (isPreview) {
+      applyPreviewSwap(swapTarget.dayIndex, swapTarget.slot, {
+        id: opt.id,
+        name: opt.name,
+        calories: opt.calories ?? null,
+        protein: opt.protein ?? null,
+        carbs: opt.carbs ?? null,
+        fat: opt.fat ?? null,
+        protein_type: opt.protein_type ?? null,
+      })
+    } else {
+      applySavedSwap(swapTarget.dayIndex, swapTarget.slot, opt.id)
+    }
+  }
+
   function shiftWeek(delta) {
     const d = new Date(weekStart + 'T00:00:00')
     d.setDate(d.getDate() + delta * 7)
@@ -311,6 +328,104 @@ export default function Planner() {
 
   return (
     <div className="max-w-md mx-auto px-4 pt-6">
+
+      {/* Protein selector — full page */}
+      {mode === 'selectProteins' && (
+        <FullPage
+          title="This week's proteins"
+          onClose={() => setMode('view')}
+          footer={
+            <button
+              onClick={handleGenerate}
+              disabled={generating || syncing}
+              className="w-full bg-green-600 text-white font-semibold py-3.5 rounded-2xl disabled:opacity-60 flex items-center justify-center gap-2 active:scale-95 transition-transform"
+            >
+              {generating && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+              {generating ? 'Generating…' : 'Generate Plan'}
+            </button>
+          }
+        >
+          {generateError && (
+            <ErrorBanner
+              message={generateError}
+              onSync={generateError.toLowerCase().includes('sync') || generateError.toLowerCase().includes('approved') ? handleSync : null}
+            />
+          )}
+          {syncing && (
+            <div className="flex items-center gap-2 text-sm text-gray-500 mb-4">
+              <div className="w-4 h-4 border-2 border-gray-200 border-t-green-500 rounded-full animate-spin shrink-0" />
+              Syncing recipes…
+            </div>
+          )}
+          {allProteinTypes.length > 0 ? (
+            <>
+              <p className="text-sm text-gray-500 mb-4">Which proteins do you want this week? Pick up to 3.</p>
+              <div className="flex flex-wrap gap-2">
+                {allProteinTypes.map(pt => {
+                  const sel = selectedProteins.includes(pt)
+                  const maxed = !sel && selectedProteins.length >= 3
+                  return (
+                    <button
+                      key={pt}
+                      onClick={() => !maxed && toggleProtein(pt)}
+                      className={`px-4 py-2.5 rounded-full text-sm font-semibold border transition-colors ${
+                        sel
+                          ? 'bg-green-600 text-white border-green-600'
+                          : maxed
+                            ? 'bg-gray-50 text-gray-300 border-gray-100'
+                            : 'bg-white text-gray-700 border-gray-200 active:bg-green-50 active:border-green-400'
+                      }`}
+                    >
+                      {pt}
+                    </button>
+                  )
+                })}
+              </div>
+              {selectedProteins.length === 0 && (
+                <p className="text-xs text-gray-400 mt-4">None selected — all available proteins will be used.</p>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-gray-400">
+              {syncing ? '' : 'No protein types found — the plan will use all available recipes.'}
+            </p>
+          )}
+        </FullPage>
+      )}
+
+      {/* Swap — full page */}
+      {swapTarget && (
+        <FullPage
+          title={`Swap ${SLOT_META[swapTarget.slot]?.label}`}
+          subtitle={swapTarget.currentName}
+          onClose={() => setSwapTarget(null)}
+        >
+          {loadingSwap ? (
+            <div className="flex justify-center py-16">
+              <div className="w-8 h-8 border-2 border-green-100 border-t-green-600 rounded-full animate-spin" />
+            </div>
+          ) : swapOptions.length === 0 ? (
+            <p className="text-center text-gray-400 py-16 text-sm">No alternatives available for this slot.</p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {swapOptions.map(opt => (
+                <button
+                  key={opt.id}
+                  onClick={() => handleSwapSelect(opt)}
+                  className="w-full text-left bg-white rounded-2xl border border-gray-100 px-4 py-4 active:bg-green-50 active:border-green-200 transition-colors shadow-sm"
+                >
+                  <p className="font-semibold text-gray-800 leading-snug">{opt.name}</p>
+                  {opt.protein_type && <p className="text-xs text-gray-400 mt-0.5">{opt.protein_type}</p>}
+                  <div className="flex gap-3 mt-2 text-xs text-gray-500">
+                    {opt.calories != null && <span>{opt.calories} kcal</span>}
+                    {opt.protein != null && <span>{opt.protein}g prot</span>}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </FullPage>
+      )}
 
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
@@ -438,125 +553,6 @@ export default function Planner() {
             </div>
           )}
         </div>
-      )}
-
-      {/* Protein selector sheet */}
-      {mode === 'selectProteins' && (
-        <BottomSheet
-          title="This week's proteins"
-          onClose={() => setMode('view')}
-          footer={
-            <button
-              onClick={handleGenerate}
-              disabled={generating || syncing}
-              className="w-full bg-green-600 text-white font-semibold py-3.5 rounded-2xl disabled:opacity-60 flex items-center justify-center gap-2 active:scale-95 transition-transform"
-            >
-              {generating && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-              {generating ? 'Generating…' : 'Generate Plan'}
-            </button>
-          }
-        >
-          {generateError && (
-            <ErrorBanner
-              message={generateError}
-              onSync={generateError.toLowerCase().includes('sync') || generateError.toLowerCase().includes('approved') ? handleSync : null}
-            />
-          )}
-          {syncing && (
-            <div className="flex items-center gap-2 text-sm text-gray-500 mb-4">
-              <div className="w-4 h-4 border-2 border-gray-200 border-t-green-500 rounded-full animate-spin shrink-0" />
-              Syncing recipes…
-            </div>
-          )}
-          {allProteinTypes.length > 0 ? (
-            <>
-              <p className="text-sm text-gray-500 mb-4">Which proteins do you want this week? Pick up to 3.</p>
-              <div className="flex flex-wrap gap-2">
-                {allProteinTypes.map(pt => {
-                  const sel = selectedProteins.includes(pt)
-                  const maxed = !sel && selectedProteins.length >= 3
-                  return (
-                    <button
-                      key={pt}
-                      onClick={() => !maxed && toggleProtein(pt)}
-                      className={`px-4 py-2.5 rounded-full text-sm font-semibold border transition-colors ${
-                        sel
-                          ? 'bg-green-600 text-white border-green-600'
-                          : maxed
-                            ? 'bg-gray-50 text-gray-300 border-gray-100'
-                            : 'bg-white text-gray-700 border-gray-200 active:bg-green-50 active:border-green-400'
-                      }`}
-                    >
-                      {pt}
-                    </button>
-                  )
-                })}
-              </div>
-              {selectedProteins.length === 0 && (
-                <p className="text-xs text-gray-400 mt-4">None selected — all available proteins will be used.</p>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-gray-400">
-              {syncing ? '' : 'No protein types found — the plan will use all available recipes.'}
-            </p>
-          )}
-        </BottomSheet>
-      )}
-
-      {/* Swap sheet */}
-      {swapTarget && (
-        <BottomSheet
-          title={`Swap ${SLOT_META[swapTarget.slot]?.label}`}
-          onClose={() => setSwapTarget(null)}
-        >
-          {swapTarget.currentName && (
-            <p className="text-xs text-gray-400 mb-3">
-              Current: <span className="font-medium text-gray-600">{swapTarget.currentName}</span>
-            </p>
-          )}
-          {loadingSwap ? (
-            <div className="flex justify-center py-8">
-              <div className="w-6 h-6 border-2 border-green-100 border-t-green-600 rounded-full animate-spin" />
-            </div>
-          ) : swapOptions.length === 0 ? (
-            <p className="text-sm text-gray-400 py-4 text-center">No alternatives available for this slot.</p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {swapOptions.map(opt => (
-                <button
-                  key={opt.id}
-                  onClick={() => {
-                    const meal = {
-                      id: opt.id,
-                      name: opt.name,
-                      calories: opt.calories ?? null,
-                      protein: opt.protein ?? null,
-                      carbs: opt.carbs ?? null,
-                      fat: opt.fat ?? null,
-                      protein_type: opt.protein_type ?? null,
-                    }
-                    if (isPreview) {
-                      applyPreviewSwap(swapTarget.dayIndex, swapTarget.slot, meal)
-                    } else {
-                      applySavedSwap(swapTarget.dayIndex, swapTarget.slot, opt.id)
-                    }
-                  }}
-                  className="flex items-center justify-between w-full text-left px-4 py-3.5 bg-gray-50 rounded-2xl active:bg-green-50 active:border-green-200 border border-transparent transition-colors"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-gray-800 leading-snug">{opt.name}</p>
-                    {opt.protein_type && <p className="text-xs text-gray-400 mt-0.5">{opt.protein_type}</p>}
-                  </div>
-                  <div className="text-right shrink-0 ml-4">
-                    {opt.calories != null && <p className="text-sm font-medium text-gray-600">{opt.calories} kcal</p>}
-                    {opt.protein != null && <p className="text-xs text-gray-400">{opt.protein}g prot</p>}
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </BottomSheet>
       )}
     </div>
   )

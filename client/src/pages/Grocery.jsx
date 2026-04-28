@@ -33,8 +33,20 @@ export default function Grocery() {
     if (showSpinner) setLoading(true)
     fetch(`/api/grocery/${weekStart}`)
       .then(r => r.json())
-      .then(d => { setData(d); setLoading(false); setRegenerating(false) })
-      .catch(() => { setLoading(false); setRegenerating(false) })
+      .then(d => {
+        if (d.error) {
+          setData({ noPlan: true, groups: [] })
+        } else {
+          setData(d)
+        }
+        setLoading(false)
+        setRegenerating(false)
+      })
+      .catch(() => {
+        setData({ noPlan: true, groups: [] })
+        setLoading(false)
+        setRegenerating(false)
+      })
   }, [weekStart])
 
   useEffect(() => { loadList() }, [loadList])
@@ -143,11 +155,14 @@ export default function Grocery() {
           <div className="w-8 h-8 border-2 border-green-100 border-t-green-600 rounded-full animate-spin" />
         </div>
       ) : data?.noPlan ? (
-        <div className="text-center py-16">
-          <div className="text-5xl mb-4">📅</div>
-          <p className="text-gray-500 font-medium">Plan your week first</p>
-          <p className="text-gray-400 text-sm mt-1">
-            Generate a meal plan in Planner to populate your grocery list
+        <div className="text-center py-16 px-4">
+          <div className="text-5xl mb-4">🛒</div>
+          <p className="text-gray-500 font-medium">No grocery list yet</p>
+          <p className="text-gray-400 text-sm mt-2 leading-relaxed">
+            Generate and save a meal plan in the Planner tab first — the grocery list builds automatically from your plan.
+          </p>
+          <p className="text-gray-400 text-sm mt-2">
+            If you've already planned, try syncing recipes first.
           </p>
         </div>
       ) : groups.length === 0 ? (

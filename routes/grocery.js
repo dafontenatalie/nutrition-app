@@ -115,23 +115,22 @@ function extractIngredients(recipeName, proteinType) {
 const CAT_ORDER = ['protein', 'produce', 'grains', 'dairy', 'fruit', 'pantry'];
 
 router.get('/grocery/:weekStart', (req, res) => {
+  try {
   const db = getDb();
   const { weekStart } = req.params;
 
-  const planCount = db.prepare(
-    'SELECT COUNT(*) AS cnt FROM meal_plans WHERE week_start = ?'
-  ).get(weekStart);
-
-  if (!planCount.cnt) {
-    return res.json({ noPlan: true, groups: [] });
-  }
-
+  // Use the JOIN directly — planCount check alone misses the case where
+  // meal_plans has rows but recipes aren't synced (INNER JOIN returns nothing)
   const meals = db.prepare(`
     SELECT mp.day_index, mp.meal_slot, r.name, r.protein_type
     FROM meal_plans mp
     JOIN recipes r ON mp.recipe_id = r.id
     WHERE mp.week_start = ?
   `).all(weekStart);
+
+  if (!meals.length) {
+    return res.json({ noPlan: true, groups: [] });
+  }
 
   // Accumulate ingredients across the full week
   const ingredientMap = {}; // key → { key, item, category, count, recipes[] }
@@ -170,6 +169,10 @@ router.get('/grocery/:weekStart', (req, res) => {
     }));
 
   res.json({ noPlan: false, groups: result });
+  } catch (err) {
+    console.error('Grocery error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 router.post('/grocery/:weekStart/check', (req, res) => {

@@ -11,6 +11,7 @@ const SLOT_META = {
 }
 
 const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
+const CAL_TARGET = 1480
 
 function getWeekStart(date = new Date()) {
   const d = new Date(date)
@@ -91,9 +92,149 @@ function SwapPage({ slot, currentName, options, loading, onSelect, onClose }) {
   )
 }
 
+function AddMealSheet({ onClose, onAdd }) {
+  const [name, setName] = useState('')
+  const [calories, setCalories] = useState('')
+  const [protein, setProtein] = useState('')
+  const [carbs, setCarbs] = useState('')
+  const [fat, setFat] = useState('')
+  const [notes, setNotes] = useState('')
+
+  const canSubmit = name.trim() && calories !== '' && Number(calories) >= 0
+
+  function handleAdd() {
+    if (!canSubmit) return
+    onAdd({
+      name: name.trim(),
+      calories: Number(calories),
+      protein: Number(protein) || 0,
+      carbs: Number(carbs) || 0,
+      fat: Number(fat) || 0,
+      notes: notes.trim() || null,
+    })
+  }
+
+  const inputClass = "w-full border border-gray-200 rounded-xl px-3 py-3 text-sm text-gray-900 placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-green-500 bg-white"
+  const labelClass = "block text-xs font-semibold text-gray-500 mb-1.5"
+
+  return (
+    <div className="fixed inset-0 z-[60] flex flex-col justify-end">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="relative bg-white rounded-t-3xl max-h-[90vh] flex flex-col shadow-xl">
+        <div className="px-5 pt-5 pb-3 border-b border-gray-100 flex items-center justify-between shrink-0">
+          <h3 className="font-bold text-gray-900 text-lg">Add extra meal</h3>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 active:bg-gray-200"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 px-5 py-4 space-y-4">
+          <div>
+            <label className={labelClass}>Meal name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="Coffee with oat milk"
+              className={inputClass}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Calories <span className="text-red-400">*</span></label>
+              <input
+                type="number"
+                inputMode="decimal"
+                value={calories}
+                onChange={e => setCalories(e.target.value)}
+                placeholder="0"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Protein (g)</label>
+              <input
+                type="number"
+                inputMode="decimal"
+                value={protein}
+                onChange={e => setProtein(e.target.value)}
+                placeholder="0"
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Carbs (g)</label>
+              <input
+                type="number"
+                inputMode="decimal"
+                value={carbs}
+                onChange={e => setCarbs(e.target.value)}
+                placeholder="0"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Fat (g)</label>
+              <input
+                type="number"
+                inputMode="decimal"
+                value={fat}
+                onChange={e => setFat(e.target.value)}
+                placeholder="0"
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={labelClass}>Notes</label>
+            <input
+              type="text"
+              value={notes}
+              onChange={e => setNotes(e.target.value)}
+              placeholder="At a restaurant, friend's birthday…"
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        <div
+          className="px-5 pt-3 border-t border-gray-100 shrink-0 bg-white flex gap-3"
+          style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}
+        >
+          <button
+            onClick={onClose}
+            className="flex-1 py-3.5 rounded-2xl border border-gray-200 text-gray-600 font-semibold text-sm active:bg-gray-50"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleAdd}
+            disabled={!canSubmit}
+            className="flex-1 py-3.5 rounded-2xl bg-green-600 text-white font-semibold text-sm disabled:opacity-40 active:scale-95 transition-transform"
+          >
+            Add
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Today() {
   const [meals, setMeals] = useState({})
+  const [unplanned, setUnplanned] = useState([])
   const [loading, setLoading] = useState(true)
+  const [showAddSheet, setShowAddSheet] = useState(false)
   const [swapTarget, setSwapTarget] = useState(null)
   const [swapOptions, setSwapOptions] = useState([])
   const [loadingSwap, setLoadingSwap] = useState(false)
@@ -105,14 +246,17 @@ export default function Today() {
 
   const loadToday = useCallback(() => {
     setLoading(true)
-    fetch(`/api/plan/${weekStart}`)
-      .then(r => r.json())
-      .then(data => {
+    Promise.all([
+      fetch(`/api/plan/${weekStart}`).then(r => r.json()),
+      fetch(`/api/unplanned/${weekStart}/${dayIndex}`).then(r => r.json()),
+    ])
+      .then(([planData, unplannedData]) => {
         const today = {}
-        ;(Array.isArray(data) ? data : [])
+        ;(Array.isArray(planData) ? planData : [])
           .filter(e => e.day_index === dayIndex && e.name)
           .forEach(e => { today[e.meal_slot] = e })
         setMeals(today)
+        setUnplanned(Array.isArray(unplannedData) ? unplannedData : [])
         setLoading(false)
       })
       .catch(() => setLoading(false))
@@ -149,12 +293,27 @@ export default function Today() {
     loadToday()
   }
 
-  const entries = Object.values(meals)
-  const totalCal  = entries.reduce((s, e) => s + (e.calories || 0), 0)
-  const totalProt = entries.reduce((s, e) => s + (e.protein || 0), 0)
-  const totalCarb = entries.reduce((s, e) => s + (e.carbs || 0), 0)
-  const totalFat  = entries.reduce((s, e) => s + (e.fat || 0), 0)
-  const hasAny = entries.length > 0
+  async function handleAddMeal(meal) {
+    await fetch('/api/unplanned', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ weekStart, dayIndex, ...meal }),
+    })
+    setShowAddSheet(false)
+    loadToday()
+  }
+
+  const plannedEntries = Object.values(meals)
+  const totalCal  = plannedEntries.reduce((s, e) => s + (e.calories || 0), 0)
+    + unplanned.reduce((s, e) => s + (e.calories || 0), 0)
+  const totalProt = plannedEntries.reduce((s, e) => s + (e.protein || 0), 0)
+    + unplanned.reduce((s, e) => s + (e.protein || 0), 0)
+  const totalCarb = plannedEntries.reduce((s, e) => s + (e.carbs || 0), 0)
+    + unplanned.reduce((s, e) => s + (e.carbs || 0), 0)
+  const totalFat  = plannedEntries.reduce((s, e) => s + (e.fat || 0), 0)
+    + unplanned.reduce((s, e) => s + (e.fat || 0), 0)
+  const hasAny = plannedEntries.length > 0 || unplanned.length > 0
+  const calOver = totalCal > CAL_TARGET
 
   return (
     <div className="max-w-md mx-auto px-4 pt-6">
@@ -166,6 +325,12 @@ export default function Today() {
           loading={loadingSwap}
           onSelect={applySwap}
           onClose={() => setSwapTarget(null)}
+        />
+      )}
+      {showAddSheet && (
+        <AddMealSheet
+          onClose={() => setShowAddSheet(false)}
+          onAdd={handleAddMeal}
         />
       )}
 
@@ -186,14 +351,22 @@ export default function Today() {
         </div>
       ) : (
         <>
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-5 space-y-3">
-            <MacroBar label="Calories" value={totalCal}  max={1480} color="bg-green-500" />
-            <MacroBar label="Protein"  value={totalProt} max={108}  color="bg-blue-500" />
-            <MacroBar label="Carbs"    value={totalCarb} max={180}  color="bg-amber-400" />
-            <MacroBar label="Fat"      value={totalFat}  max={55}   color="bg-rose-400" />
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-3 space-y-3">
+            <MacroBar label="Calories" value={totalCal}  max={CAL_TARGET} color="bg-green-500" />
+            <MacroBar label="Protein"  value={totalProt} max={108}        color="bg-blue-500" />
+            <MacroBar label="Carbs"    value={totalCarb} max={180}        color="bg-amber-400" />
+            <MacroBar label="Fat"      value={totalFat}  max={55}         color="bg-rose-400" />
           </div>
 
-          <div className="flex flex-col gap-3 pb-6">
+          {calOver && (
+            <div className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-2.5 mb-3">
+              <p className="text-sm text-orange-600 font-medium">
+                You're {Math.round(totalCal - CAL_TARGET)} kcal over your daily target
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-3 pb-32">
             {SLOTS.map(slot => {
               const entry = meals[slot]
               const meta = SLOT_META[slot]
@@ -249,9 +422,41 @@ export default function Today() {
                 </div>
               )
             })}
+
+            {unplanned.map(item => (
+              <div key={item.id} className="rounded-2xl border bg-orange-50 border-orange-100 p-4">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-xs font-semibold text-orange-500 uppercase tracking-wide">⚡ Unplanned</span>
+                </div>
+                <div className="pl-0">
+                  <p className="font-semibold text-gray-900 text-sm leading-snug">{item.name}</p>
+                  <div className="flex gap-3 mt-1.5 text-xs text-gray-500">
+                    <span>{item.calories} kcal</span>
+                    {item.protein > 0 && <span>{item.protein}g prot</span>}
+                    {item.carbs > 0 && <span>{item.carbs}g carbs</span>}
+                    {item.fat > 0 && <span>{item.fat}g fat</span>}
+                  </div>
+                  {item.notes && (
+                    <p className="mt-1.5 text-xs text-gray-400 italic">{item.notes}</p>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </>
       )}
+
+      {/* Floating add button */}
+      <button
+        onClick={() => setShowAddSheet(true)}
+        className="fixed right-6 z-40 w-14 h-14 bg-green-600 rounded-full shadow-lg flex items-center justify-center text-white active:scale-95 transition-transform"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom) + 88px)' }}
+        aria-label="Add unplanned meal"
+      >
+        <svg className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+      </button>
     </div>
   )
 }

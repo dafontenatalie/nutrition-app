@@ -46,6 +46,13 @@ function initDb() {
       week_start TEXT NOT NULL, item_key TEXT NOT NULL,
       checked INTEGER DEFAULT 0, UNIQUE(week_start, item_key)
     );
+    CREATE TABLE IF NOT EXISTS unplanned_meals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      week_start TEXT NOT NULL, day_index INTEGER NOT NULL,
+      name TEXT NOT NULL, calories REAL NOT NULL,
+      protein REAL DEFAULT 0, carbs REAL DEFAULT 0, fat REAL DEFAULT 0,
+      notes TEXT, created_at TEXT NOT NULL
+    );
   `);
   // add notion_url column if it doesn't exist yet (migration)
   try { db.exec('ALTER TABLE recipes ADD COLUMN notion_url TEXT'); } catch {}

@@ -88,7 +88,10 @@ function FullPage({ title, subtitle, onClose, children, footer }) {
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
       {footer && (
-        <div className="px-4 pb-8 pt-3 border-t border-gray-100 shrink-0 bg-white">
+        <div
+          className="px-4 pt-3 border-t border-gray-100 shrink-0 bg-white"
+          style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}
+        >
           {footer}
         </div>
       )}

@@ -7,6 +7,7 @@ const recipesRouter = require('./routes/recipes');
 const plannerRouter = require('./routes/planner');
 const groceryRouter = require('./routes/grocery');
 const unplannedRouter = require('./routes/unplanned');
+const metricsRouter   = require('./routes/metrics');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -18,6 +19,7 @@ app.use('/api', recipesRouter);
 app.use('/api', plannerRouter);
 app.use('/api', groceryRouter);
 app.use('/api', unplannedRouter);
+app.use('/api', metricsRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

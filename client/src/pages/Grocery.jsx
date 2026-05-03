@@ -215,6 +215,11 @@ export default function Grocery() {
                               </span>
                             )}
                           </span>
+                          {item.recipes?.length > 0 && !item.checked && (
+                            <p className="text-xs text-gray-400 mt-0.5 truncate">
+                              {item.recipes.join(', ')}
+                            </p>
+                          )}
                         </div>
                       </label>
                     )

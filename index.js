@@ -31,5 +31,6 @@ if (process.env.NODE_ENV === 'production') {
   app.get('*', (_req, res) => res.sendFile(path.join(distPath, 'index.html')));
 }
 
-initDb();
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+initDb()
+  .then(() => app.listen(PORT, () => console.log(`Server running on port ${PORT}`)))
+  .catch(err => { console.error('Failed to init DB:', err); process.exit(1); });

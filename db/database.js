@@ -1,31 +1,20 @@
-const { DatabaseSync } = require('node:sqlite');
-const path = require('path');
-const fs = require('fs');
+const { createClient } = require('@libsql/client');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '../data');
-const DB_PATH = path.join(DATA_DIR, 'nutrition.db');
-
-let db;
+let client;
 
 function getDb() {
-  if (!db) {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    db = new DatabaseSync(DB_PATH);
-    db.exec('PRAGMA journal_mode = WAL');
-    db.exec('PRAGMA foreign_keys = ON');
+  if (!client) {
+    client = createClient({
+      url: process.env.TURSO_DATABASE_URL || 'file:./data/nutrition.db',
+      authToken: process.env.TURSO_AUTH_TOKEN || undefined,
+    });
   }
-  return db;
+  return client;
 }
 
-function runTransaction(db, fn) {
-  db.exec('BEGIN');
-  try { fn(); db.exec('COMMIT'); }
-  catch (e) { db.exec('ROLLBACK'); throw e; }
-}
-
-function initDb() {
+async function initDb() {
   const db = getDb();
-  db.exec(`
+  await db.executeMultiple(`
     CREATE TABLE IF NOT EXISTS recipes (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT,
       calories REAL, protein REAL, carbs REAL, fat REAL,
@@ -54,9 +43,8 @@ function initDb() {
       notes TEXT, created_at TEXT NOT NULL
     );
   `);
-  // add notion_url column if it doesn't exist yet (migration)
-  try { db.exec('ALTER TABLE recipes ADD COLUMN notion_url TEXT'); } catch {}
-  console.log('Database ready at', DB_PATH);
+  try { await db.execute('ALTER TABLE recipes ADD COLUMN notion_url TEXT'); } catch {}
+  console.log('Database ready');
 }
 
-module.exports = { getDb, initDb, runTransaction };
+module.exports = { getDb, initDb };

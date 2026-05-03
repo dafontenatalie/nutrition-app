@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getDb, runTransaction } = require('../db/database');
+const { getDb } = require('../db/database');
 const { generateWeeklyPlan, findSwapOptions } = require('../services/planner');
 
 function currentWeekStart() {
@@ -10,20 +10,20 @@ function currentWeekStart() {
   return d.toISOString().split('T')[0];
 }
 
-function loadRecipes(db) {
-  return db.prepare('SELECT * FROM recipes').all().map(r => ({
+async function loadRecipes(db) {
+  const { rows } = await db.execute('SELECT * FROM recipes');
+  return rows.map(r => ({
     ...r,
     nutritionist_approved: Boolean(r.nutritionist_approved),
     tags: JSON.parse(r.tags || '[]'),
   }));
 }
 
-// Generate plan (preview — does NOT save)
-router.post('/plan/generate', (req, res) => {
+router.post('/plan/generate', async (req, res) => {
   const db = getDb();
   const { weekStart, preferredProteins = [] } = req.body;
 
-  const recipes = loadRecipes(db);
+  const recipes = await loadRecipes(db);
   const approved = recipes.filter(r => r.nutritionist_approved);
   if (approved.length === 0) {
     return res.status(400).json({ error: 'No nutritionist-approved recipes. Sync from Notion first.' });
@@ -35,71 +35,69 @@ router.post('/plan/generate', (req, res) => {
   res.json({ weekStart: weekStart || currentWeekStart(), plan, allProteinTypes });
 });
 
-// Save a generated plan
-router.post('/plan/save', (req, res) => {
+router.post('/plan/save', async (req, res) => {
   const db = getDb();
   const { weekStart, plan } = req.body;
   if (!weekStart || !Array.isArray(plan)) {
     return res.status(400).json({ error: 'weekStart and plan[] required' });
   }
 
-  const upsert = db.prepare(`
-    INSERT OR REPLACE INTO meal_plans (week_start, day_index, meal_slot, recipe_id)
-    VALUES (@week_start, @day_index, @meal_slot, @recipe_id)
-  `);
-
-  runTransaction(db, () => {
-    for (const day of plan) {
-      for (const [slot, meal] of Object.entries(day.meals || {})) {
-        if (meal?.id) {
-          upsert.run({ week_start: weekStart, day_index: day.day_index, meal_slot: slot, recipe_id: meal.id });
-        }
+  const statements = [];
+  for (const day of plan) {
+    for (const [slot, meal] of Object.entries(day.meals || {})) {
+      if (meal?.id) {
+        statements.push({
+          sql: `INSERT OR REPLACE INTO meal_plans (week_start, day_index, meal_slot, recipe_id)
+                VALUES (?, ?, ?, ?)`,
+          args: [weekStart, day.day_index, slot, meal.id],
+        });
       }
     }
-  });
+  }
 
+  if (statements.length) await db.batch(statements, 'write');
   res.json({ ok: true });
 });
 
-// Fetch saved plan for a week
-router.get('/plan/:weekStart', (req, res) => {
+router.get('/plan/:weekStart', async (req, res) => {
   const db = getDb();
-  const rows = db.prepare(`
-    SELECT mp.week_start, mp.day_index, mp.meal_slot, mp.recipe_id,
-           r.name, r.type, r.calories, r.protein, r.carbs, r.fat, r.protein_type, r.notion_url
-    FROM meal_plans mp
-    LEFT JOIN recipes r ON mp.recipe_id = r.id
-    WHERE mp.week_start = ?
-    ORDER BY mp.day_index, mp.meal_slot
-  `).all(req.params.weekStart);
+  const { rows } = await db.execute({
+    sql: `SELECT mp.week_start, mp.day_index, mp.meal_slot, mp.recipe_id,
+                 r.name, r.type, r.calories, r.protein, r.carbs, r.fat, r.protein_type, r.notion_url
+          FROM meal_plans mp
+          LEFT JOIN recipes r ON mp.recipe_id = r.id
+          WHERE mp.week_start = ?
+          ORDER BY mp.day_index, mp.meal_slot`,
+    args: [req.params.weekStart],
+  });
   res.json(rows);
 });
 
-// Find swap alternatives for a slot
-router.post('/plan/swap', (req, res) => {
+router.post('/plan/swap', async (req, res) => {
   const db = getDb();
   const { weekStart, dayIndex, slot, currentRecipeId } = req.body;
 
-  const recipes = loadRecipes(db);
-  const currentPlan = db.prepare(`
-    SELECT mp.day_index, mp.meal_slot, mp.recipe_id, r.protein_type
-    FROM meal_plans mp
-    LEFT JOIN recipes r ON mp.recipe_id = r.id
-    WHERE mp.week_start = ?
-  `).all(weekStart);
+  const recipes = await loadRecipes(db);
+  const { rows: currentPlan } = await db.execute({
+    sql: `SELECT mp.day_index, mp.meal_slot, mp.recipe_id, r.protein_type
+          FROM meal_plans mp
+          LEFT JOIN recipes r ON mp.recipe_id = r.id
+          WHERE mp.week_start = ?`,
+    args: [weekStart],
+  });
 
   const alternatives = findSwapOptions(recipes, slot, dayIndex, currentRecipeId, currentPlan);
   res.json({ alternatives });
 });
 
-// Apply a manual slot change
-router.put('/plan/:weekStart/:dayIndex/:slot', (req, res) => {
+router.put('/plan/:weekStart/:dayIndex/:slot', async (req, res) => {
   const db = getDb();
   const { weekStart, dayIndex, slot } = req.params;
-  db.prepare(`
-    INSERT OR REPLACE INTO meal_plans (week_start, day_index, meal_slot, recipe_id)
-    VALUES (?, ?, ?, ?)
-  `).run(weekStart, parseInt(dayIndex, 10), slot, req.body.recipeId || null);
+  await db.execute({
+    sql: `INSERT OR REPLACE INTO meal_plans (week_start, day_index, meal_slot, recipe_id)
+          VALUES (?, ?, ?, ?)`,
+    args: [weekStart, parseInt(dayIndex, 10), slot, req.body.recipeId || null],
+  });
   res.json({ ok: true });
 });
 

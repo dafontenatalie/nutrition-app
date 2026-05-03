@@ -3,13 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "type": "commonjs",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "cd client && npm install && npm run build",
     "start": "NODE_ENV=production node --experimental-sqlite index.js",
     "dev": "node --experimental-sqlite index.js"
   },
   "dependencies": {
+    "@libsql/client": "^0.17.3",
     "@notionhq/client": "^2.2.15",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",

@@ -10,20 +10,22 @@ function weekStartFor(dateStr) {
 }
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const TOTAL_SLOTS = 4 * 7; // breakfast + lunch + dinner + dessert × 7
+const TOTAL_SLOTS = 4 * 7;
 
-function fetchWeekData(db, weekStart) {
-  const planned = db.prepare(`
-    SELECT mp.day_index, mp.meal_slot, r.calories, r.protein
-    FROM meal_plans mp
-    LEFT JOIN recipes r ON mp.recipe_id = r.id
-    WHERE mp.week_start = ? AND r.id IS NOT NULL
-  `).all(weekStart);
-
-  const unplanned = db.prepare(
-    'SELECT * FROM unplanned_meals WHERE week_start = ?'
-  ).all(weekStart);
-
+async function fetchWeekData(db, weekStart) {
+  const [{ rows: planned }, { rows: unplanned }] = await Promise.all([
+    db.execute({
+      sql: `SELECT mp.day_index, mp.meal_slot, r.calories, r.protein
+            FROM meal_plans mp
+            LEFT JOIN recipes r ON mp.recipe_id = r.id
+            WHERE mp.week_start = ? AND r.id IS NOT NULL`,
+      args: [weekStart],
+    }),
+    db.execute({
+      sql: 'SELECT * FROM unplanned_meals WHERE week_start = ?',
+      args: [weekStart],
+    }),
+  ]);
   return { planned, unplanned };
 }
 
@@ -51,7 +53,7 @@ function buildDays(weekStart, planned, unplanned) {
   });
 }
 
-router.get('/metrics/weekly', (req, res) => {
+router.get('/metrics/weekly', async (req, res) => {
   const db = getDb();
   const weekStart = weekStartFor(req.query.date);
 
@@ -59,19 +61,19 @@ router.get('/metrics/weekly', (req, res) => {
   prevDate.setDate(prevDate.getDate() - 7);
   const prevWeekStart = prevDate.toISOString().split('T')[0];
 
-  const { planned, unplanned }   = fetchWeekData(db, weekStart);
-  const { planned: prevPlanned } = fetchWeekData(db, prevWeekStart);
+  const [{ planned, unplanned }, { planned: prevPlanned }] = await Promise.all([
+    fetchWeekData(db, weekStart),
+    fetchWeekData(db, prevWeekStart),
+  ]);
 
   const days = buildDays(weekStart, planned, unplanned);
 
-  // Adherence = filled plan slots / total possible slots (4 × 7)
   const adherencePercent     = Math.min(100, Math.round((planned.length / TOTAL_SLOTS) * 100));
   const prevAdherencePercent = Math.min(100, Math.round((prevPlanned.length / TOTAL_SLOTS) * 100));
 
   const totalUnplannedCalories = Math.round(unplanned.reduce((s, u) => s + (u.calories || 0), 0));
   const totalActualCalories    = days.reduce((s, d) => s + d.actualCalories, 0);
 
-  // Top unplanned meals by frequency
   const nameMap = {};
   unplanned.forEach(u => {
     const key = u.name.trim().toLowerCase();
@@ -87,13 +89,13 @@ router.get('/metrics/weekly', (req, res) => {
     days,
     weekSummary: {
       adherencePercent,
-      mealsOnPlan:              planned.length,
-      totalMeals:               TOTAL_SLOTS,
-      unplannedCount:           unplanned.length,
-      unplannedCalories:        totalUnplannedCalories,
+      mealsOnPlan:           planned.length,
+      totalMeals:            TOTAL_SLOTS,
+      unplannedCount:        unplanned.length,
+      unplannedCalories:     totalUnplannedCalories,
       totalActualCalories,
       topUnplannedMeals,
-      previousWeekAdherence:    prevAdherencePercent,
+      previousWeekAdherence: prevAdherencePercent,
     },
   });
 });

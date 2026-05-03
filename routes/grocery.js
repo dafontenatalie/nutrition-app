@@ -94,94 +94,89 @@ const PROTEIN_TYPE_FALLBACK = {
 };
 
 function extractIngredients(recipeName, proteinType) {
-  const found = new Map(); // item → cat
+  const found = new Map();
   for (const { re, item, cat } of INGREDIENT_RULES) {
     if (re.test(recipeName) && !found.has(item)) {
       found.set(item, cat);
     }
   }
-  // If no protein found, use protein_type fallback
-  const hasProtein = [...found.values()].some(c => c === 'protein')
-    || found.has('Eggs');
+  const hasProtein = [...found.values()].some(c => c === 'protein') || found.has('Eggs');
   if (!hasProtein && proteinType) {
     const fb = PROTEIN_TYPE_FALLBACK[proteinType.toLowerCase()];
     if (fb && !found.has(fb.item)) found.set(fb.item, fb.cat);
   }
-  // Fallback: add recipe name itself so list is never empty
   if (found.size === 0) found.set(recipeName, 'pantry');
   return [...found.entries()].map(([item, cat]) => ({ item, cat }));
 }
 
 const CAT_ORDER = ['protein', 'produce', 'grains', 'dairy', 'fruit', 'pantry'];
 
-router.get('/grocery/:weekStart', (req, res) => {
+router.get('/grocery/:weekStart', async (req, res) => {
   try {
-  const db = getDb();
-  const { weekStart } = req.params;
+    const db = getDb();
+    const { weekStart } = req.params;
 
-  // Use the JOIN directly — planCount check alone misses the case where
-  // meal_plans has rows but recipes aren't synced (INNER JOIN returns nothing)
-  const meals = db.prepare(`
-    SELECT mp.day_index, mp.meal_slot, r.name, r.protein_type
-    FROM meal_plans mp
-    JOIN recipes r ON mp.recipe_id = r.id
-    WHERE mp.week_start = ?
-  `).all(weekStart);
-
-  if (!meals.length) {
-    return res.json({ noPlan: true, groups: [] });
-  }
-
-  // Accumulate ingredients across the full week
-  const ingredientMap = {}; // key → { key, item, category, count, recipes[] }
-
-  meals.forEach(meal => {
-    const ingredients = extractIngredients(meal.name, meal.protein_type);
-    ingredients.forEach(({ item, cat }) => {
-      const key = item.toLowerCase().replace(/[^a-z0-9]/g, '_');
-      if (!ingredientMap[key]) {
-        ingredientMap[key] = { key, item, category: cat, count: 0, recipes: [] };
-      }
-      ingredientMap[key].count++;
-      if (!ingredientMap[key].recipes.includes(meal.name)) {
-        ingredientMap[key].recipes.push(meal.name);
-      }
+    const { rows: meals } = await db.execute({
+      sql: `SELECT mp.day_index, mp.meal_slot, r.name, r.protein_type
+            FROM meal_plans mp
+            JOIN recipes r ON mp.recipe_id = r.id
+            WHERE mp.week_start = ?`,
+      args: [weekStart],
     });
-  });
 
-  const checks = db.prepare(
-    'SELECT item_key, checked FROM grocery_checks WHERE week_start = ?'
-  ).all(weekStart);
-  const checkMap = Object.fromEntries(checks.map(c => [c.item_key, Boolean(c.checked)]));
+    if (!meals.length) {
+      return res.json({ noPlan: true, groups: [] });
+    }
 
-  const grouped = {};
-  Object.values(ingredientMap).forEach(ing => {
-    const cat = ing.category;
-    if (!grouped[cat]) grouped[cat] = [];
-    grouped[cat].push({ ...ing, checked: checkMap[ing.key] || false });
-  });
+    const ingredientMap = {};
+    meals.forEach(meal => {
+      const ingredients = extractIngredients(meal.name, meal.protein_type);
+      ingredients.forEach(({ item, cat }) => {
+        const key = item.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        if (!ingredientMap[key]) {
+          ingredientMap[key] = { key, item, category: cat, count: 0, recipes: [] };
+        }
+        ingredientMap[key].count++;
+        if (!ingredientMap[key].recipes.includes(meal.name)) {
+          ingredientMap[key].recipes.push(meal.name);
+        }
+      });
+    });
 
-  const result = CAT_ORDER
-    .filter(cat => grouped[cat])
-    .map(cat => ({
-      category: cat,
-      items: grouped[cat].sort((a, b) => a.item.localeCompare(b.item)),
-    }));
+    const { rows: checks } = await db.execute({
+      sql: 'SELECT item_key, checked FROM grocery_checks WHERE week_start = ?',
+      args: [weekStart],
+    });
+    const checkMap = Object.fromEntries(checks.map(c => [c.item_key, Boolean(c.checked)]));
 
-  res.json({ noPlan: false, groups: result });
+    const grouped = {};
+    Object.values(ingredientMap).forEach(ing => {
+      const cat = ing.category;
+      if (!grouped[cat]) grouped[cat] = [];
+      grouped[cat].push({ ...ing, checked: checkMap[ing.key] || false });
+    });
+
+    const result = CAT_ORDER
+      .filter(cat => grouped[cat])
+      .map(cat => ({
+        category: cat,
+        items: grouped[cat].sort((a, b) => a.item.localeCompare(b.item)),
+      }));
+
+    res.json({ noPlan: false, groups: result });
   } catch (err) {
     console.error('Grocery error:', err.message);
     res.status(500).json({ error: err.message });
   }
 });
 
-router.post('/grocery/:weekStart/check', (req, res) => {
+router.post('/grocery/:weekStart/check', async (req, res) => {
   const db = getDb();
   const { itemKey, checked } = req.body;
-  db.prepare(`
-    INSERT OR REPLACE INTO grocery_checks (week_start, item_key, checked)
-    VALUES (?, ?, ?)
-  `).run(req.params.weekStart, itemKey, checked ? 1 : 0);
+  await db.execute({
+    sql: `INSERT OR REPLACE INTO grocery_checks (week_start, item_key, checked) VALUES (?, ?, ?)`,
+    args: [req.params.weekStart, itemKey, checked ? 1 : 0],
+  });
   res.json({ ok: true });
 });
 

@@ -121,8 +121,13 @@ export default function Metrics() {
                 {s.adherencePercent}%
               </p>
               <p className="text-xs text-gray-400 mt-2 leading-snug">
-                {s.mealsOnPlan} of {s.totalMeals} meals
+                {s.mealsOnPlan} of {s.totalMeals} planned
               </p>
+              {s.confirmedCount > 0 && (
+                <p className="text-xs font-semibold text-green-600 mt-1.5">
+                  ✓ {s.confirmedCount} confirmed ({s.confirmationPercent}% eaten)
+                </p>
+              )}
               {s.previousWeekAdherence > 0 && (
                 <p className={`text-xs font-semibold mt-2 ${adherenceDiff >= 0 ? 'text-green-500' : 'text-red-400'}`}>
                   {adherenceDiff >= 0 ? '↑' : '↓'} {Math.abs(adherenceDiff)}% vs last week

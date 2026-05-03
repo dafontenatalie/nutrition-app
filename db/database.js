@@ -42,6 +42,13 @@ async function initDb() {
       protein REAL DEFAULT 0, carbs REAL DEFAULT 0, fat REAL DEFAULT 0,
       notes TEXT, created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS meal_confirmations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      week_start TEXT NOT NULL, day_index INTEGER NOT NULL,
+      meal_slot TEXT NOT NULL, confirmed INTEGER DEFAULT 1,
+      confirmed_at TEXT,
+      UNIQUE(week_start, day_index, meal_slot)
+    );
   `);
   try { await db.execute('ALTER TABLE recipes ADD COLUMN notion_url TEXT'); } catch {}
   console.log('Database ready');

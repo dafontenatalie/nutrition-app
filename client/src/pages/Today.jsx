@@ -44,6 +44,18 @@ function MacroBar({ label, value, max, color }) {
   )
 }
 
+function CheckCircle({ checked }) {
+  return checked ? (
+    <div className="w-8 h-8 shrink-0 rounded-full bg-green-500 flex items-center justify-center">
+      <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+    </div>
+  ) : (
+    <div className="w-8 h-8 shrink-0 rounded-full border-2 border-gray-200 bg-white" />
+  )
+}
+
 function SwapPage({ slot, currentName, options, loading, onSelect, onClose }) {
   const meta = SLOT_META[slot]
   return (
@@ -132,96 +144,52 @@ function AddMealSheet({ onClose, onAdd }) {
             </svg>
           </button>
         </div>
-
         <div className="overflow-y-auto flex-1 px-5 py-4 space-y-4">
           <div>
             <label className={labelClass}>Meal name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              placeholder="Coffee with oat milk"
-              className={inputClass}
-            />
+            <input type="text" value={name} onChange={e => setName(e.target.value)}
+              placeholder="Coffee with oat milk" className={inputClass} />
           </div>
-
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Calories <span className="text-red-400">*</span></label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={calories}
-                onChange={e => setCalories(e.target.value)}
-                placeholder="0"
-                className={inputClass}
-              />
+              <input type="number" inputMode="decimal" value={calories}
+                onChange={e => setCalories(e.target.value)} placeholder="0" className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>Protein (g)</label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={protein}
-                onChange={e => setProtein(e.target.value)}
-                placeholder="0"
-                className={inputClass}
-              />
+              <input type="number" inputMode="decimal" value={protein}
+                onChange={e => setProtein(e.target.value)} placeholder="0" className={inputClass} />
             </div>
           </div>
-
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Carbs (g)</label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={carbs}
-                onChange={e => setCarbs(e.target.value)}
-                placeholder="0"
-                className={inputClass}
-              />
+              <input type="number" inputMode="decimal" value={carbs}
+                onChange={e => setCarbs(e.target.value)} placeholder="0" className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>Fat (g)</label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={fat}
-                onChange={e => setFat(e.target.value)}
-                placeholder="0"
-                className={inputClass}
-              />
+              <input type="number" inputMode="decimal" value={fat}
+                onChange={e => setFat(e.target.value)} placeholder="0" className={inputClass} />
             </div>
           </div>
-
           <div>
             <label className={labelClass}>Notes</label>
-            <input
-              type="text"
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              placeholder="At a restaurant, friend's birthday…"
-              className={inputClass}
-            />
+            <input type="text" value={notes} onChange={e => setNotes(e.target.value)}
+              placeholder="At a restaurant, friend's birthday…" className={inputClass} />
           </div>
         </div>
-
         <div
           className="px-5 pt-3 border-t border-gray-100 shrink-0 bg-white flex gap-3"
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}
         >
-          <button
-            onClick={onClose}
-            className="flex-1 py-3.5 rounded-2xl border border-gray-200 text-gray-600 font-semibold text-sm active:bg-gray-50"
-          >
+          <button onClick={onClose}
+            className="flex-1 py-3.5 rounded-2xl border border-gray-200 text-gray-600 font-semibold text-sm active:bg-gray-50">
             Cancel
           </button>
-          <button
-            onClick={handleAdd}
-            disabled={!canSubmit}
-            className="flex-1 py-3.5 rounded-2xl bg-green-600 text-white font-semibold text-sm disabled:opacity-40 active:scale-95 transition-transform"
-          >
+          <button onClick={handleAdd} disabled={!canSubmit}
+            className="flex-1 py-3.5 rounded-2xl bg-green-600 text-white font-semibold text-sm disabled:opacity-40 active:scale-95 transition-transform">
             Add
           </button>
         </div>
@@ -233,6 +201,7 @@ function AddMealSheet({ onClose, onAdd }) {
 export default function Today() {
   const [meals, setMeals] = useState({})
   const [unplanned, setUnplanned] = useState([])
+  const [confirmed, setConfirmed] = useState(new Set())
   const [loading, setLoading] = useState(true)
   const [showAddSheet, setShowAddSheet] = useState(false)
   const [swapTarget, setSwapTarget] = useState(null)
@@ -249,20 +218,37 @@ export default function Today() {
     Promise.all([
       fetch(`/api/plan/${weekStart}`).then(r => r.json()),
       fetch(`/api/unplanned/${weekStart}/${dayIndex}`).then(r => r.json()),
+      fetch(`/api/confirm/${weekStart}/${dayIndex}`).then(r => r.json()),
     ])
-      .then(([planData, unplannedData]) => {
+      .then(([planData, unplannedData, confirmedSlots]) => {
         const today = {}
         ;(Array.isArray(planData) ? planData : [])
           .filter(e => e.day_index === dayIndex && e.name)
           .forEach(e => { today[e.meal_slot] = e })
         setMeals(today)
         setUnplanned(Array.isArray(unplannedData) ? unplannedData : [])
+        setConfirmed(new Set(Array.isArray(confirmedSlots) ? confirmedSlots : []))
         setLoading(false)
       })
       .catch(() => setLoading(false))
   }, [weekStart, dayIndex])
 
   useEffect(() => { loadToday() }, [loadToday])
+
+  async function toggleConfirm(slot) {
+    const next = !confirmed.has(slot)
+    // Optimistic update
+    setConfirmed(prev => {
+      const s = new Set(prev)
+      next ? s.add(slot) : s.delete(slot)
+      return s
+    })
+    await fetch(`/api/confirm/${weekStart}/${dayIndex}/${slot}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmed: next }),
+    })
+  }
 
   async function openSwap(slot, entry) {
     setSwapTarget({ slot, currentId: entry.recipe_id, currentName: entry.name })
@@ -304,16 +290,22 @@ export default function Today() {
   }
 
   const plannedEntries = Object.values(meals)
-  const totalCal  = plannedEntries.reduce((s, e) => s + (e.calories || 0), 0)
+  const confirmedEntries = plannedEntries.filter(e => confirmed.has(e.meal_slot))
+
+  // Macro bars show confirmed-only calories so you track what you actually ate
+  const baseCal  = confirmedEntries.reduce((s, e) => s + (e.calories || 0), 0)
     + unplanned.reduce((s, e) => s + (e.calories || 0), 0)
-  const totalProt = plannedEntries.reduce((s, e) => s + (e.protein || 0), 0)
+  const baseProt = confirmedEntries.reduce((s, e) => s + (e.protein || 0), 0)
     + unplanned.reduce((s, e) => s + (e.protein || 0), 0)
-  const totalCarb = plannedEntries.reduce((s, e) => s + (e.carbs || 0), 0)
+  const baseCarb = confirmedEntries.reduce((s, e) => s + (e.carbs || 0), 0)
     + unplanned.reduce((s, e) => s + (e.carbs || 0), 0)
-  const totalFat  = plannedEntries.reduce((s, e) => s + (e.fat || 0), 0)
+  const baseFat  = confirmedEntries.reduce((s, e) => s + (e.fat || 0), 0)
     + unplanned.reduce((s, e) => s + (e.fat || 0), 0)
+
   const hasAny = plannedEntries.length > 0 || unplanned.length > 0
-  const calOver = totalCal > CAL_TARGET
+  const calOver = baseCal > CAL_TARGET
+  const confirmedCount = confirmedEntries.length
+  const totalPlanned = plannedEntries.length
 
   return (
     <div className="max-w-md mx-auto px-4 pt-6">
@@ -351,17 +343,32 @@ export default function Today() {
         </div>
       ) : (
         <>
+          {/* Macro summary */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-3 space-y-3">
-            <MacroBar label="Calories" value={totalCal}  max={CAL_TARGET} color="bg-green-500" />
-            <MacroBar label="Protein"  value={totalProt} max={108}        color="bg-blue-500" />
-            <MacroBar label="Carbs"    value={totalCarb} max={180}        color="bg-amber-400" />
-            <MacroBar label="Fat"      value={totalFat}  max={55}         color="bg-rose-400" />
+            {totalPlanned > 0 && (
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-gray-400">
+                  {confirmedCount === 0
+                    ? 'Tap ○ to confirm meals you ate'
+                    : `${confirmedCount} of ${totalPlanned} meals confirmed`}
+                </span>
+                {confirmedCount > 0 && (
+                  <span className="text-xs font-semibold text-green-600">
+                    {Math.round((confirmedCount / totalPlanned) * 100)}%
+                  </span>
+                )}
+              </div>
+            )}
+            <MacroBar label="Calories" value={baseCal}  max={CAL_TARGET} color="bg-green-500" />
+            <MacroBar label="Protein"  value={baseProt} max={108}        color="bg-blue-500" />
+            <MacroBar label="Carbs"    value={baseCarb} max={180}        color="bg-amber-400" />
+            <MacroBar label="Fat"      value={baseFat}  max={55}         color="bg-rose-400" />
           </div>
 
           {calOver && (
             <div className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-2.5 mb-3">
               <p className="text-sm text-orange-600 font-medium">
-                You're {Math.round(totalCal - CAL_TARGET)} kcal over your daily target
+                You're {Math.round(baseCal - CAL_TARGET)} kcal over your daily target
               </p>
             </div>
           )}
@@ -370,42 +377,70 @@ export default function Today() {
             {SLOTS.map(slot => {
               const entry = meals[slot]
               const meta = SLOT_META[slot]
+              const isConfirmed = confirmed.has(slot)
 
               return (
-                <div key={slot} className={`rounded-2xl border ${entry ? meta.color : 'bg-gray-50 border-gray-100'}`}>
-                  <button
-                    className="w-full text-left p-4"
-                    onClick={() => entry && openSwap(slot, entry)}
-                    disabled={!entry}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${entry ? meta.dot : 'bg-gray-300'}`} />
+                <div
+                  key={slot}
+                  className={`rounded-2xl border transition-colors ${
+                    !entry
+                      ? 'bg-gray-50 border-gray-100'
+                      : isConfirmed
+                      ? 'bg-green-50 border-green-200'
+                      : meta.color
+                  }`}
+                >
+                  <div className="p-4 flex items-start gap-3">
+                    {/* Meal info — tappable for swap */}
+                    <button
+                      className="flex-1 text-left min-w-0"
+                      onClick={() => entry && openSwap(slot, entry)}
+                      disabled={!entry}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${entry ? (isConfirmed ? 'bg-green-500' : meta.dot) : 'bg-gray-300'}`} />
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{meta.label}</span>
-                      </div>
-                      {entry && (
-                        <svg className="w-3.5 h-3.5 text-gray-300" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                        </svg>
-                      )}
-                    </div>
-                    {entry ? (
-                      <div className="pl-4">
-                        <p className="font-semibold text-gray-900 text-sm leading-snug">{entry.name}</p>
-                        <div className="flex gap-3 mt-1.5 text-xs text-gray-500">
-                          <span>{entry.calories} kcal</span>
-                          <span>{entry.protein}g prot</span>
-                          {entry.carbs != null && <span>{entry.carbs}g carbs</span>}
-                          {entry.fat != null && <span>{entry.fat}g fat</span>}
-                        </div>
-                        {entry.protein_type && (
-                          <span className="inline-block mt-1.5 text-xs text-gray-400">{entry.protein_type}</span>
+                        {entry && !isConfirmed && (
+                          <svg className="w-3.5 h-3.5 text-gray-300 ml-auto" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                          </svg>
+                        )}
+                        {isConfirmed && (
+                          <span className="ml-auto text-xs font-semibold text-green-600">Eaten ✓</span>
                         )}
                       </div>
-                    ) : (
-                      <p className="pl-4 text-sm text-gray-300">Not planned</p>
+                      {entry ? (
+                        <div className="pl-4">
+                          <p className={`font-semibold text-sm leading-snug ${isConfirmed ? 'text-gray-500' : 'text-gray-900'}`}>
+                            {entry.name}
+                          </p>
+                          <div className="flex gap-3 mt-1.5 text-xs text-gray-500">
+                            <span>{entry.calories} kcal</span>
+                            <span>{entry.protein}g prot</span>
+                            {entry.carbs != null && <span>{entry.carbs}g carbs</span>}
+                            {entry.fat != null && <span>{entry.fat}g fat</span>}
+                          </div>
+                          {entry.protein_type && (
+                            <span className="inline-block mt-1.5 text-xs text-gray-400">{entry.protein_type}</span>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="pl-4 text-sm text-gray-300">Not planned</p>
+                      )}
+                    </button>
+
+                    {/* Confirm button */}
+                    {entry && (
+                      <button
+                        onClick={() => toggleConfirm(slot)}
+                        className="shrink-0 mt-0.5 active:scale-90 transition-transform"
+                        aria-label={isConfirmed ? 'Unconfirm meal' : 'Confirm meal eaten'}
+                      >
+                        <CheckCircle checked={isConfirmed} />
+                      </button>
                     )}
-                  </button>
+                  </div>
+
                   {entry?.notion_url && (
                     <a
                       href={entry.notion_url}
@@ -428,25 +463,20 @@ export default function Today() {
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-xs font-semibold text-orange-500 uppercase tracking-wide">⚡ Unplanned</span>
                 </div>
-                <div className="pl-0">
-                  <p className="font-semibold text-gray-900 text-sm leading-snug">{item.name}</p>
-                  <div className="flex gap-3 mt-1.5 text-xs text-gray-500">
-                    <span>{item.calories} kcal</span>
-                    {item.protein > 0 && <span>{item.protein}g prot</span>}
-                    {item.carbs > 0 && <span>{item.carbs}g carbs</span>}
-                    {item.fat > 0 && <span>{item.fat}g fat</span>}
-                  </div>
-                  {item.notes && (
-                    <p className="mt-1.5 text-xs text-gray-400 italic">{item.notes}</p>
-                  )}
+                <p className="font-semibold text-gray-900 text-sm leading-snug">{item.name}</p>
+                <div className="flex gap-3 mt-1.5 text-xs text-gray-500">
+                  <span>{item.calories} kcal</span>
+                  {item.protein > 0 && <span>{item.protein}g prot</span>}
+                  {item.carbs > 0 && <span>{item.carbs}g carbs</span>}
+                  {item.fat > 0 && <span>{item.fat}g fat</span>}
                 </div>
+                {item.notes && <p className="mt-1.5 text-xs text-gray-400 italic">{item.notes}</p>}
               </div>
             ))}
           </div>
         </>
       )}
 
-      {/* Floating add button */}
       <button
         onClick={() => setShowAddSheet(true)}
         className="fixed right-6 z-40 w-14 h-14 bg-green-600 rounded-full shadow-lg flex items-center justify-center text-white active:scale-95 transition-transform"

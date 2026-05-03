@@ -13,7 +13,7 @@ const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TOTAL_SLOTS = 4 * 7;
 
 async function fetchWeekData(db, weekStart) {
-  const [{ rows: planned }, { rows: unplanned }] = await Promise.all([
+  const [{ rows: planned }, { rows: unplanned }, { rows: confirmed }] = await Promise.all([
     db.execute({
       sql: `SELECT mp.day_index, mp.meal_slot, r.calories, r.protein
             FROM meal_plans mp
@@ -25,8 +25,12 @@ async function fetchWeekData(db, weekStart) {
       sql: 'SELECT * FROM unplanned_meals WHERE week_start = ?',
       args: [weekStart],
     }),
+    db.execute({
+      sql: 'SELECT day_index, meal_slot FROM meal_confirmations WHERE week_start = ? AND confirmed = 1',
+      args: [weekStart],
+    }),
   ]);
-  return { planned, unplanned };
+  return { planned, unplanned, confirmed };
 }
 
 function buildDays(weekStart, planned, unplanned) {
@@ -61,7 +65,7 @@ router.get('/metrics/weekly', async (req, res) => {
   prevDate.setDate(prevDate.getDate() - 7);
   const prevWeekStart = prevDate.toISOString().split('T')[0];
 
-  const [{ planned, unplanned }, { planned: prevPlanned }] = await Promise.all([
+  const [{ planned, unplanned, confirmed }, { planned: prevPlanned }] = await Promise.all([
     fetchWeekData(db, weekStart),
     fetchWeekData(db, prevWeekStart),
   ]);
@@ -95,6 +99,8 @@ router.get('/metrics/weekly', async (req, res) => {
       unplannedCalories:     totalUnplannedCalories,
       totalActualCalories,
       topUnplannedMeals,
+      confirmedCount:        confirmed.length,
+      confirmationPercent:   planned.length > 0 ? Math.round((confirmed.length / planned.length) * 100) : 0,
       previousWeekAdherence: prevAdherencePercent,
     },
   });

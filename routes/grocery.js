@@ -129,14 +129,20 @@ router.get('/grocery/:weekStart', async (req, res) => {
     }
 
     const ingredientMap = {};
+    const ingredientDays = {}; // tracks unique days per ingredient to avoid slot inflation
     meals.forEach(meal => {
       const ingredients = extractIngredients(meal.name, meal.protein_type);
       ingredients.forEach(({ item, cat }) => {
         const key = item.toLowerCase().replace(/[^a-z0-9]/g, '_');
         if (!ingredientMap[key]) {
           ingredientMap[key] = { key, item, category: cat, count: 0, recipes: [] };
+          ingredientDays[key] = new Set();
         }
-        ingredientMap[key].count++;
+        // Count once per day, not once per slot — avoids double-counting lunch+dinner same day
+        if (!ingredientDays[key].has(meal.day_index)) {
+          ingredientDays[key].add(meal.day_index);
+          ingredientMap[key].count++;
+        }
         if (!ingredientMap[key].recipes.includes(meal.name)) {
           ingredientMap[key].recipes.push(meal.name);
         }

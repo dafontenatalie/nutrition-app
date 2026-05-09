@@ -127,38 +127,49 @@ const UNIT_NORMALIZE = {
   cups: v => ({ amount: Math.round(v * 240), unit: 'ml' }),
 };
 
-// Parses Notion ingredient lines: "Ingredient name — 150g" or "Name — 1 tsp"
+// Parses Notion ingredient lines. Handles two formats:
+//   "Ingredient name — 150g"  (name-first, Dourada style)
+//   "2 whole eggs"            (quantity-first, inline style)
 function parseIngredients(text) {
   if (!text) return null;
   const results = [];
 
   for (const raw of text.split('\n').map(s => s.trim()).filter(Boolean)) {
-    // Split on em dash, en dash, or plain hyphen surrounded by spaces
-    const parts = raw.split(/\s*[—–]\s*|\s+-\s+/);
-    if (parts.length < 2) continue;
+    if (/to taste|pinch|as needed|a few|splash|spray|handful/i.test(raw)) continue;
 
-    const name = parts[0].trim();
-    const qtyStr = parts[1].trim();
+    let name, amount, unit;
+    const dashParts = raw.split(/\s*[—–]\s*/);
+    const firstIsNumber = /^\d/.test(dashParts[0]);
 
-    // Skip unmeasurable entries
-    if (/to taste|pinch|as needed|a few|splash|spray/i.test(qtyStr)) continue;
-
-    // Extract leading number + optional unit: "150g", "100g, cubed", "20g dry", "1 tsp"
-    const m = qtyStr.match(/^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|tsp|tbsp?|cups?)?/i);
-    if (!m) continue;
-
-    const rawQty = parseFloat(m[1]);
-    const rawUnit = m[2]?.toLowerCase();
-
-    let amount, unit;
-    if (rawUnit && UNIT_NORMALIZE[rawUnit]) {
-      ({ amount, unit } = UNIT_NORMALIZE[rawUnit](rawQty));
+    if (dashParts.length >= 2 && !firstIsNumber) {
+      // "Ingredient name — 150g" format
+      name = dashParts[0].trim();
+      const qtyStr = dashParts[1].trim();
+      if (/to taste|pinch|as needed|a few|splash|spray/i.test(qtyStr)) continue;
+      const m = qtyStr.match(/^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|tsp|tbsp?|cups?)?/i);
+      if (!m) continue;
+      const rawUnit = m[2]?.toLowerCase();
+      const rawQty = parseFloat(m[1]);
+      if (rawUnit && UNIT_NORMALIZE[rawUnit]) {
+        ({ amount, unit } = UNIT_NORMALIZE[rawUnit](rawQty));
+      } else {
+        amount = rawQty; unit = null;
+      }
     } else {
-      amount = rawQty;
-      unit = null; // count item — unit comes from matched rule
+      // "2 whole eggs" / "75g tuna in water ..." format — parse from start of line or first segment
+      const segment = firstIsNumber ? dashParts[0].trim() : raw;
+      const m = segment.match(/^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|tsp|tbsp?|cups?)?\s+(.+)$/i);
+      if (!m) continue;
+      const rawQty = parseFloat(m[1]);
+      const rawUnit = m[2]?.toLowerCase();
+      name = m[3].trim();
+      if (rawUnit && UNIT_NORMALIZE[rawUnit]) {
+        ({ amount, unit } = UNIT_NORMALIZE[rawUnit](rawQty));
+      } else {
+        amount = rawQty; unit = null;
+      }
     }
 
-    // Match ingredient name to a known rule for canonical item name + category
     let matched = false;
     for (const rule of INGREDIENT_RULES) {
       if (rule.re.test(name)) {
@@ -169,7 +180,7 @@ function parseIngredients(text) {
     }
     if (!matched) {
       const displayName = name.charAt(0).toUpperCase() + name.slice(1);
-      results.push({ item: displayName, cat: 'produce', amount, unit: unit || (rawUnit ? null : null) });
+      results.push({ item: displayName, cat: 'produce', amount, unit: unit || null });
     }
   }
 

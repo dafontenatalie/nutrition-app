@@ -97,15 +97,28 @@ function pageToRecipe(page, { description = null, ingredients = null } = {}) {
 }
 
 // Extracts ingredient bullet lines and full description text from a Notion page.
-// Ingredient lines are those under the "Ingredients" heading, formatted "Name — Xg".
+// Recurses one level into callout blocks, which some recipes use to wrap their content.
 async function fetchPageBlocks(notion, pageId) {
   try {
-    const resp = await notion.blocks.children.list({ block_id: pageId, page_size: 100 });
+    const top = await notion.blocks.children.list({ block_id: pageId, page_size: 100 });
+
+    // Fetch children of any callout blocks (some recipes nest all content inside callouts)
+    const nested = await Promise.all(
+      top.results
+        .filter(b => b.has_children && b.type === 'callout')
+        .map(b =>
+          notion.blocks.children.list({ block_id: b.id, page_size: 100 })
+            .then(r => r.results)
+            .catch(() => [])
+        )
+    );
+
+    const allBlocks = [...top.results, ...nested.flat()];
     const descLines = [];
     const ingredientLines = [];
     let inIngredients = false;
 
-    for (const block of resp.results) {
+    for (const block of allBlocks) {
       const type = block.type;
       const rt = block[type]?.rich_text;
       if (!rt) continue;

@@ -54,6 +54,9 @@ const INGREDIENT_RULES = [
   { re: /\bcelery\b/i,                        item: 'Celery',              cat: 'produce', amount: 2,   unit: 'stalks' },
   { re: /\bcabbage\b/i,                       item: 'Cabbage',             cat: 'produce', amount: 150, unit: 'g' },
   { re: /\bedamame\b/i,                       item: 'Edamame',             cat: 'produce', amount: 100, unit: 'g' },
+  { re: /\bpumpkin|butternut|squash\b/i,      item: 'Pumpkin',             cat: 'produce', amount: 150, unit: 'g' },
+  { re: /\bpotato|potatoes\b/i,               item: 'Potatoes',            cat: 'produce', amount: 200, unit: 'g' },
+  { re: /\bleek\b/i,                          item: 'Leeks',               cat: 'produce', amount: 100, unit: 'g' },
   { re: /\bstir.?fry\b/i,                     item: 'Stir-fry vegetables', cat: 'produce', amount: 200, unit: 'g' },
   { re: /\bvegetable|veggie|roasted veg/i,    item: 'Mixed vegetables',    cat: 'produce', amount: 200, unit: 'g' },
   { re: /\bsalad\b/i,                         item: 'Salad leaves',        cat: 'produce', amount: 80,  unit: 'g' },
@@ -111,6 +114,68 @@ function extractIngredients(recipeName, proteinType) {
   return [...found.entries()].map(([item, { cat, amount, unit }]) => ({ item, cat, amount, unit }));
 }
 
+// Converts common kitchen units to g or ml for totalling
+const UNIT_NORMALIZE = {
+  g:    v => ({ amount: v,              unit: 'g'  }),
+  kg:   v => ({ amount: v * 1000,       unit: 'g'  }),
+  ml:   v => ({ amount: v,              unit: 'ml' }),
+  l:    v => ({ amount: v * 1000,       unit: 'ml' }),
+  tsp:  v => ({ amount: Math.round(v * 5),  unit: 'ml' }),
+  tbsp: v => ({ amount: Math.round(v * 15), unit: 'ml' }),
+  tbs:  v => ({ amount: Math.round(v * 15), unit: 'ml' }),
+  cup:  v => ({ amount: Math.round(v * 240), unit: 'ml' }),
+  cups: v => ({ amount: Math.round(v * 240), unit: 'ml' }),
+};
+
+// Parses Notion ingredient lines: "Ingredient name — 150g" or "Name — 1 tsp"
+function parseIngredients(text) {
+  if (!text) return null;
+  const results = [];
+
+  for (const raw of text.split('\n').map(s => s.trim()).filter(Boolean)) {
+    // Split on em dash, en dash, or plain hyphen surrounded by spaces
+    const parts = raw.split(/\s*[—–]\s*|\s+-\s+/);
+    if (parts.length < 2) continue;
+
+    const name = parts[0].trim();
+    const qtyStr = parts[1].trim();
+
+    // Skip unmeasurable entries
+    if (/to taste|pinch|as needed|a few|splash|spray/i.test(qtyStr)) continue;
+
+    // Extract leading number + optional unit: "150g", "100g, cubed", "20g dry", "1 tsp"
+    const m = qtyStr.match(/^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|tsp|tbsp?|cups?)?/i);
+    if (!m) continue;
+
+    const rawQty = parseFloat(m[1]);
+    const rawUnit = m[2]?.toLowerCase();
+
+    let amount, unit;
+    if (rawUnit && UNIT_NORMALIZE[rawUnit]) {
+      ({ amount, unit } = UNIT_NORMALIZE[rawUnit](rawQty));
+    } else {
+      amount = rawQty;
+      unit = null; // count item — unit comes from matched rule
+    }
+
+    // Match ingredient name to a known rule for canonical item name + category
+    let matched = false;
+    for (const rule of INGREDIENT_RULES) {
+      if (rule.re.test(name)) {
+        results.push({ item: rule.item, cat: rule.cat, amount, unit: unit ?? rule.unit });
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) {
+      const displayName = name.charAt(0).toUpperCase() + name.slice(1);
+      results.push({ item: displayName, cat: 'produce', amount, unit: unit || (rawUnit ? null : null) });
+    }
+  }
+
+  return results.length > 0 ? results : null;
+}
+
 const CAT_ORDER = ['protein', 'produce', 'grains', 'dairy', 'fruit', 'pantry'];
 
 router.get('/grocery/:weekStart', async (req, res) => {
@@ -119,7 +184,7 @@ router.get('/grocery/:weekStart', async (req, res) => {
     const { weekStart } = req.params;
 
     const { rows: meals } = await db.execute({
-      sql: `SELECT mp.day_index, mp.meal_slot, r.name, r.protein_type
+      sql: `SELECT mp.day_index, mp.meal_slot, r.name, r.protein_type, r.ingredients
             FROM meal_plans mp
             JOIN recipes r ON mp.recipe_id = r.id
             WHERE mp.week_start = ?`,
@@ -132,7 +197,8 @@ router.get('/grocery/:weekStart', async (req, res) => {
 
     const ingredientMap = {};
     meals.forEach(meal => {
-      const ingredients = extractIngredients(meal.name, meal.protein_type);
+      const ingredients = parseIngredients(meal.ingredients)
+        || extractIngredients(meal.name, meal.protein_type);
       ingredients.forEach(({ item, cat, amount, unit }) => {
         const key = item.toLowerCase().replace(/[^a-z0-9]/g, '_');
         if (!ingredientMap[key]) {

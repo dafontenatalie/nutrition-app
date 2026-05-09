@@ -75,7 +75,7 @@ function select(prop) {
   return prop.select?.name ?? null;
 }
 
-function pageToRecipe(page, description = null) {
+function pageToRecipe(page, { description = null, ingredients = null } = {}) {
   const p = page.properties;
   const name = text(p.Name) || 'Untitled';
   return {
@@ -86,7 +86,7 @@ function pageToRecipe(page, description = null) {
     protein: number(p.Protein),
     carbs: number(p.Carbs),
     fat: number(p.Fat),
-    ingredients: null,
+    ingredients,
     tags: JSON.stringify(multiSelect(p.Tags)),
     protein_type: select(p['Protein Type']) ?? deriveProteinType(name),
     nutritionist_approved: 1,
@@ -96,18 +96,39 @@ function pageToRecipe(page, description = null) {
   };
 }
 
-async function fetchPageDescription(notion, pageId) {
+// Extracts ingredient bullet lines and full description text from a Notion page.
+// Ingredient lines are those under the "Ingredients" heading, formatted "Name — Xg".
+async function fetchPageBlocks(notion, pageId) {
   try {
     const resp = await notion.blocks.children.list({ block_id: pageId, page_size: 100 });
-    return resp.results
-      .map(block => {
-        const rt = block[block.type]?.rich_text;
-        return rt ? rt.map(t => t.plain_text).join('') : '';
-      })
-      .filter(Boolean)
-      .join('\n') || null;
+    const descLines = [];
+    const ingredientLines = [];
+    let inIngredients = false;
+
+    for (const block of resp.results) {
+      const type = block.type;
+      const rt = block[type]?.rich_text;
+      if (!rt) continue;
+      const line = rt.map(t => t.plain_text).join('');
+      if (!line) continue;
+
+      if (type === 'heading_1' || type === 'heading_2' || type === 'heading_3') {
+        inIngredients = /ingredient/i.test(line);
+        continue;
+      }
+
+      descLines.push(line);
+      if (inIngredients && (type === 'bulleted_list_item' || type === 'paragraph')) {
+        ingredientLines.push(line);
+      }
+    }
+
+    return {
+      description: descLines.join('\n') || null,
+      ingredients: ingredientLines.length > 0 ? ingredientLines.join('\n') : null,
+    };
   } catch {
-    return null;
+    return { description: null, ingredients: null };
   }
 }
 
@@ -129,12 +150,11 @@ async function fetchAllRecipes() {
     cursor = response.has_more ? response.next_cursor : undefined;
   } while (cursor);
 
-  // Fetch page body content in parallel
-  const descriptions = await Promise.all(
-    pages.map(page => fetchPageDescription(notion, page.id))
+  const blocks = await Promise.all(
+    pages.map(page => fetchPageBlocks(notion, page.id))
   );
 
-  return pages.map((page, i) => pageToRecipe(page, descriptions[i]));
+  return pages.map((page, i) => pageToRecipe(page, blocks[i]));
 }
 
 module.exports = { fetchAllRecipes };

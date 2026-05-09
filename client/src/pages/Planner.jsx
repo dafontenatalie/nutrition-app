@@ -433,34 +433,46 @@ export default function Planner() {
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-gray-900">Planner</h1>
-        {isPreview ? (
-          <div className="flex gap-2">
-            <button
-              onClick={handleDiscard}
-              className="text-sm font-semibold px-3 py-2 rounded-xl border border-gray-200 text-gray-500 active:bg-gray-50"
-            >
-              Discard
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-1.5 bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl disabled:opacity-60 active:scale-95 transition-transform shadow-sm"
-            >
-              {saving && <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-              {saving ? 'Saving…' : 'Save Plan'}
-            </button>
-          </div>
-        ) : (
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => { setSelectedProteins([]); setGenerateError(null); setMode('selectProteins') }}
-            className="flex items-center gap-2 bg-green-600 text-white text-sm font-semibold px-4 py-2.5 rounded-xl active:scale-95 transition-transform shadow-sm"
+            onClick={handleSync}
+            disabled={syncing}
+            title="Sync recipes from Notion"
+            className="w-9 h-9 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 active:bg-gray-200 disabled:opacity-50"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+            <svg className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
-            Generate
           </button>
-        )}
+          {isPreview ? (
+            <div className="flex gap-2">
+              <button
+                onClick={handleDiscard}
+                className="text-sm font-semibold px-3 py-2 rounded-xl border border-gray-200 text-gray-500 active:bg-gray-50"
+              >
+                Discard
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={saving}
+                className="flex items-center gap-1.5 bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl disabled:opacity-60 active:scale-95 transition-transform shadow-sm"
+              >
+                {saving && <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+                {saving ? 'Saving…' : 'Save Plan'}
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => { setSelectedProteins([]); setGenerateError(null); setMode('selectProteins') }}
+              className="flex items-center gap-2 bg-green-600 text-white text-sm font-semibold px-4 py-2.5 rounded-xl active:scale-95 transition-transform shadow-sm"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+              </svg>
+              Generate
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Preview banner */}

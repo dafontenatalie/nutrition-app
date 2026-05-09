@@ -203,6 +203,7 @@ export default function Today() {
   const [unplanned, setUnplanned] = useState([])
   const [confirmed, setConfirmed] = useState(new Set())
   const [loading, setLoading] = useState(true)
+  const [syncing, setSyncing] = useState(false)
   const [showAddSheet, setShowAddSheet] = useState(false)
   const [swapTarget, setSwapTarget] = useState(null)
   const [swapOptions, setSwapOptions] = useState([])
@@ -279,6 +280,16 @@ export default function Today() {
     loadToday()
   }
 
+  async function handleSync() {
+    setSyncing(true)
+    try {
+      await fetch('/api/sync-recipes')
+    } finally {
+      setSyncing(false)
+      loadToday()
+    }
+  }
+
   async function handleAddMeal(meal) {
     await fetch('/api/unplanned', {
       method: 'POST',
@@ -326,9 +337,21 @@ export default function Today() {
         />
       )}
 
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">{dayName}</h1>
-        <p className="text-sm text-gray-400 mt-0.5">{dateStr}</p>
+      <div className="flex items-start justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">{dayName}</h1>
+          <p className="text-sm text-gray-400 mt-0.5">{dateStr}</p>
+        </div>
+        <button
+          onClick={handleSync}
+          disabled={syncing}
+          title="Sync recipes from Notion"
+          className="w-9 h-9 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 active:bg-gray-200 disabled:opacity-50 mt-1"
+        >
+          <svg className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
       </div>
 
       {loading ? (

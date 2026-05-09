@@ -11,7 +11,7 @@ const SLOT_TARGETS = {
 const DAILY_CAL_TARGET  = 1480;
 const DAILY_CAL_TOL     = 100;
 const DAILY_PROT_MIN    = 108;
-const MAX_USES_PER_WEEK = 2;
+const MAX_USES_PER_WEEK = 1;
 const MAX_PROTEIN_TYPES = 3;
 
 function pickAllowedProteins(recipes, preferred = []) {
@@ -32,8 +32,14 @@ function generateWeeklyPlan(recipes, preferredProteins = []) {
   const approved = recipes.filter(r => r.nutritionist_approved);
   const allowedProteins = pickAllowedProteins(recipes, preferredProteins);
 
+  // Lunch and dinner share a pool so limited recipe counts don't cause repeats every day
+  const lunchDinnerPool = approved.filter(r => r.type === 'lunch' || r.type === 'dinner');
   const bySlot = {};
-  SLOTS.forEach(slot => { bySlot[slot] = approved.filter(r => r.type === slot); });
+  SLOTS.forEach(slot => {
+    bySlot[slot] = (slot === 'lunch' || slot === 'dinner')
+      ? lunchDinnerPool
+      : approved.filter(r => r.type === slot);
+  });
 
   const usageCount = {};
   const weekPlan = [];
@@ -55,16 +61,20 @@ function generateWeeklyPlan(recipes, preferredProteins = []) {
       const factor = defaultRemaining > 0 ? actualRemaining / defaultRemaining : 1;
       const adjustedTarget = Math.round(SLOT_TARGETS[slot].calories * factor);
 
+      // Prefer recipes not yet used this week; fall back to least-used if pool is small
       const underLimit = pool.filter(r => (usageCount[r.id] || 0) < MAX_USES_PER_WEEK);
+      const fallbackPool = underLimit.length ? underLimit : [...pool].sort(
+        (a, b) => (usageCount[a.id] || 0) - (usageCount[b.id] || 0)
+      );
 
-      let candidates = underLimit.filter(r =>
+      let candidates = fallbackPool.filter(r =>
         (!r.protein_type || allowedProteins.has(r.protein_type)) &&
         (!r.protein_type || r.protein_type !== prevProtein)
       );
-      if (!candidates.length) candidates = underLimit.filter(r =>
+      if (!candidates.length) candidates = fallbackPool.filter(r =>
         !r.protein_type || allowedProteins.has(r.protein_type)
       );
-      if (!candidates.length) candidates = underLimit.length ? underLimit : pool;
+      if (!candidates.length) candidates = fallbackPool;
 
       candidates.sort((a, b) =>
         Math.abs((a.calories ?? adjustedTarget) - adjustedTarget) -

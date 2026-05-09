@@ -75,7 +75,7 @@ function select(prop) {
   return prop.select?.name ?? null;
 }
 
-function pageToRecipe(page) {
+function pageToRecipe(page, description = null) {
   const p = page.properties;
   const name = text(p.Name) || 'Untitled';
   return {
@@ -91,14 +91,30 @@ function pageToRecipe(page) {
     protein_type: select(p['Protein Type']) ?? deriveProteinType(name),
     nutritionist_approved: 1,
     notion_url: page.url ?? null,
+    description,
     notion_last_edited: page.last_edited_time,
   };
+}
+
+async function fetchPageDescription(notion, pageId) {
+  try {
+    const resp = await notion.blocks.children.list({ block_id: pageId, page_size: 100 });
+    return resp.results
+      .map(block => {
+        const rt = block[block.type]?.rich_text;
+        return rt ? rt.map(t => t.plain_text).join('') : '';
+      })
+      .filter(Boolean)
+      .join('\n') || null;
+  } catch {
+    return null;
+  }
 }
 
 async function fetchAllRecipes() {
   const notion = createClient();
   const dbId = process.env.NOTION_DATABASE_ID || DEFAULT_DATABASE_ID;
-  const recipes = [];
+  const pages = [];
   let cursor;
 
   do {
@@ -108,12 +124,17 @@ async function fetchAllRecipes() {
       page_size: 100,
     });
     response.results.forEach(page => {
-      if (page.object === 'page') recipes.push(pageToRecipe(page));
+      if (page.object === 'page') pages.push(page);
     });
     cursor = response.has_more ? response.next_cursor : undefined;
   } while (cursor);
 
-  return recipes;
+  // Fetch page body content in parallel
+  const descriptions = await Promise.all(
+    pages.map(page => fetchPageDescription(notion, page.id))
+  );
+
+  return pages.map((page, i) => pageToRecipe(page, descriptions[i]));
 }
 
 module.exports = { fetchAllRecipes };

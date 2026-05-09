@@ -13,13 +13,13 @@ router.get('/sync-recipes', async (_req, res) => {
       recipes.map(item => ({
         sql: `INSERT OR REPLACE INTO recipes
           (id, name, type, calories, protein, carbs, fat, ingredients, tags,
-           protein_type, nutritionist_approved, notion_url, notion_last_edited, synced_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           protein_type, nutritionist_approved, notion_url, description, notion_last_edited, synced_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           item.id, item.name, item.type, item.calories, item.protein,
           item.carbs, item.fat, item.ingredients, item.tags,
           item.protein_type, item.nutritionist_approved ? 1 : 0,
-          item.notion_url, item.notion_last_edited, now,
+          item.notion_url, item.description ?? null, item.notion_last_edited, now,
         ],
       })),
       'write'

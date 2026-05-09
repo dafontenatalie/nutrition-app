@@ -20,7 +20,7 @@ async function initDb() {
       calories REAL, protein REAL, carbs REAL, fat REAL,
       ingredients TEXT, tags TEXT, protein_type TEXT,
       nutritionist_approved INTEGER DEFAULT 0,
-      notion_url TEXT,
+      notion_url TEXT, description TEXT,
       notion_last_edited TEXT, synced_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS meal_plans (
@@ -51,6 +51,7 @@ async function initDb() {
     );
   `);
   try { await db.execute('ALTER TABLE recipes ADD COLUMN notion_url TEXT'); } catch {}
+  try { await db.execute('ALTER TABLE recipes ADD COLUMN description TEXT'); } catch {}
   console.log('Database ready');
 }
 

@@ -23,6 +23,13 @@ function formatWeekRange(weekStart) {
   return `${fmt(s)} – ${fmt(e)}`
 }
 
+function formatQty(totalAmount, unit, count) {
+  if (!unit || totalAmount === 0) return `×${count}`
+  if (unit === 'g') return totalAmount >= 1000 ? `${(totalAmount / 1000).toFixed(1)}kg` : `${totalAmount}g`
+  if (unit === 'ml') return totalAmount >= 1000 ? `${(totalAmount / 1000).toFixed(1)}L` : `${totalAmount}ml`
+  return `${totalAmount} ${unit}`
+}
+
 export default function Grocery() {
   const [weekStart, setWeekStart] = useState(getWeekStart())
   const [data, setData] = useState(null)
@@ -209,9 +216,9 @@ export default function Grocery() {
                         <div className="flex-1 min-w-0">
                           <span className={`text-sm ${item.checked ? 'line-through text-gray-300' : 'text-gray-800'}`}>
                             {item.item}
-                            {item.count > 1 && (
+                            {(item.totalAmount > 0 || item.count > 1) && (
                               <span className={`ml-1.5 text-xs font-semibold ${item.checked ? 'text-gray-300' : 'text-gray-400'}`}>
-                                ×{item.count}
+                                {formatQty(item.totalAmount, item.unit, item.count)}
                               </span>
                             )}
                           </span>

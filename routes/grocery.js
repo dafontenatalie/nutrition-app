@@ -2,111 +2,113 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../db/database');
 
-// Ordered list: first match wins per recipe
+// amount = per-serving quantity; unit = display unit (g, ml, or plural label)
 const INGREDIENT_RULES = [
   // Proteins
-  { re: /\bsalmon\b/i,                       item: 'Salmon',              cat: 'protein' },
-  { re: /\btrout\b/i,                        item: 'Trout',               cat: 'protein' },
-  { re: /\btuna\b/i,                         item: 'Tuna',                cat: 'protein' },
-  { re: /\bdorada|dourada|sea.?bass|seabass/i,item: 'Sea bass',           cat: 'protein' },
-  { re: /\bhake|merluza|cod\b/i,             item: 'White fish',          cat: 'protein' },
-  { re: /\bshrimp|prawn|gamba/i,             item: 'Shrimp',              cat: 'protein' },
-  { re: /\bchicken\b/i,                      item: 'Chicken',             cat: 'protein' },
-  { re: /\bturkey\b/i,                       item: 'Turkey',              cat: 'protein' },
-  { re: /\bbeef|steak|ternera/i,             item: 'Beef',                cat: 'protein' },
-  { re: /\bpork|cerdo|bacon\b/i,             item: 'Pork',                cat: 'protein' },
-  { re: /\blamb\b/i,                         item: 'Lamb',                cat: 'protein' },
-  { re: /\btofu\b/i,                         item: 'Tofu',                cat: 'protein' },
-  { re: /\btempeh\b/i,                       item: 'Tempeh',              cat: 'protein' },
-  { re: /\begg|omelette|omelet|frittata|quiche/i, item: 'Eggs',          cat: 'dairy'   },
+  { re: /\bsalmon\b/i,                        item: 'Salmon',              cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\btrucha|trout\b/i,                  item: 'Trout',               cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\btuna\b/i,                          item: 'Tuna',                cat: 'protein', amount: 120, unit: 'g' },
+  { re: /\bdorada|dourada|sea.?bass|seabass/i,item: 'Sea bass',            cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\bhake|merluza|cod\b/i,              item: 'White fish',          cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\bshrimp|prawn|gamba/i,              item: 'Shrimp',              cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\bchicken\b/i,                       item: 'Chicken',             cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\bturkey\b/i,                        item: 'Turkey',              cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\bbeef|steak|ternera/i,              item: 'Beef',                cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\bpork|cerdo|bacon\b/i,              item: 'Pork',                cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\blamb\b/i,                          item: 'Lamb',                cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\btofu\b/i,                          item: 'Tofu',                cat: 'protein', amount: 200, unit: 'g' },
+  { re: /\btempeh\b/i,                        item: 'Tempeh',              cat: 'protein', amount: 150, unit: 'g' },
+  { re: /\begg|omelette|omelet|frittata|quiche/i, item: 'Eggs',           cat: 'dairy',   amount: 2,   unit: 'eggs' },
   // Dairy / Alternatives
-  { re: /\bgr(ee)?k? yogh?urt|yogh?urt\b/i, item: 'Greek yogurt',        cat: 'dairy'   },
-  { re: /\bkefir\b/i,                        item: 'Kefir',               cat: 'dairy'   },
-  { re: /\bmilk\b/i,                         item: 'Milk',                cat: 'dairy'   },
-  { re: /\bcheese|mozzarella|parmesan|feta|ricotta/i, item: 'Cheese',    cat: 'dairy'   },
-  { re: /\bcottage cheese/i,                 item: 'Cottage cheese',      cat: 'dairy'   },
-  { re: /\boat.?milk\b/i,                    item: 'Oat milk',            cat: 'dairy'   },
-  { re: /\balmond.?milk\b/i,                 item: 'Almond milk',         cat: 'dairy'   },
+  { re: /\bgr(ee)?k? yogh?urt|yogh?urt\b/i,  item: 'Greek yogurt',        cat: 'dairy',   amount: 200, unit: 'g' },
+  { re: /\bkefir\b/i,                         item: 'Kefir',               cat: 'dairy',   amount: 250, unit: 'ml' },
+  { re: /\bmilk\b/i,                          item: 'Milk',                cat: 'dairy',   amount: 250, unit: 'ml' },
+  { re: /\bcottage cheese/i,                  item: 'Cottage cheese',      cat: 'dairy',   amount: 150, unit: 'g' },
+  { re: /\bcheese|mozzarella|parmesan|feta|ricotta/i, item: 'Cheese',     cat: 'dairy',   amount: 40,  unit: 'g' },
+  { re: /\boat.?milk\b/i,                     item: 'Oat milk',            cat: 'dairy',   amount: 250, unit: 'ml' },
+  { re: /\balmond.?milk\b/i,                  item: 'Almond milk',         cat: 'dairy',   amount: 250, unit: 'ml' },
   // Grains
-  { re: /\bquinoa\b/i,                       item: 'Quinoa',              cat: 'grains'  },
-  { re: /\brown rice|white rice|\brice\b/i,  item: 'Rice',                cat: 'grains'  },
-  { re: /\bpasta|noodle|spaghetti|penne/i,   item: 'Pasta',               cat: 'grains'  },
-  { re: /\boatmeal|\boats?\b|granola/i,       item: 'Oats',                cat: 'grains'  },
-  { re: /\bsourdough|bread\b/i,              item: 'Bread',               cat: 'grains'  },
-  { re: /\bwrap|tortilla\b/i,                item: 'Wraps',               cat: 'grains'  },
-  { re: /\bcouscous\b/i,                     item: 'Couscous',            cat: 'grains'  },
-  { re: /\bbarley\b/i,                       item: 'Barley',              cat: 'grains'  },
-  { re: /\bpita\b/i,                         item: 'Pita bread',          cat: 'grains'  },
+  { re: /\bquinoa\b/i,                        item: 'Quinoa',              cat: 'grains',  amount: 80,  unit: 'g' },
+  { re: /\brown rice|white rice|\brice\b/i,   item: 'Rice',                cat: 'grains',  amount: 80,  unit: 'g' },
+  { re: /\bpasta|noodle|spaghetti|penne/i,    item: 'Pasta',               cat: 'grains',  amount: 80,  unit: 'g' },
+  { re: /\boatmeal|\boats?\b|granola/i,        item: 'Oats',                cat: 'grains',  amount: 80,  unit: 'g' },
+  { re: /\bsourdough|bread\b/i,               item: 'Bread',               cat: 'grains',  amount: 2,   unit: 'slices' },
+  { re: /\bwrap|tortilla\b/i,                 item: 'Wraps',               cat: 'grains',  amount: 1,   unit: 'wraps' },
+  { re: /\bcouscous\b/i,                      item: 'Couscous',            cat: 'grains',  amount: 80,  unit: 'g' },
+  { re: /\bbarley\b/i,                        item: 'Barley',              cat: 'grains',  amount: 80,  unit: 'g' },
+  { re: /\bpita\b/i,                          item: 'Pita bread',          cat: 'grains',  amount: 1,   unit: 'pitas' },
   // Vegetables
-  { re: /\bbroccoli\b/i,                     item: 'Broccoli',            cat: 'produce' },
-  { re: /\bspinach\b/i,                      item: 'Spinach',             cat: 'produce' },
-  { re: /\bkale\b/i,                         item: 'Kale',                cat: 'produce' },
-  { re: /\basparagus\b/i,                    item: 'Asparagus',           cat: 'produce' },
-  { re: /\bzucchini\b/i,                     item: 'Zucchini',            cat: 'produce' },
-  { re: /\bsweet potato/i,                   item: 'Sweet potatoes',      cat: 'produce' },
-  { re: /\btomato\b/i,                       item: 'Tomatoes',            cat: 'produce' },
-  { re: /\bbell pepper|capsicum\b/i,         item: 'Bell peppers',        cat: 'produce' },
-  { re: /\bonion\b/i,                        item: 'Onions',              cat: 'produce' },
-  { re: /\bgarlic\b/i,                       item: 'Garlic',              cat: 'produce' },
-  { re: /\bmushroom\b/i,                     item: 'Mushrooms',           cat: 'produce' },
-  { re: /\bcucumber\b/i,                     item: 'Cucumber',            cat: 'produce' },
-  { re: /\bcarrot\b/i,                       item: 'Carrots',             cat: 'produce' },
-  { re: /\bcelery\b/i,                       item: 'Celery',              cat: 'produce' },
-  { re: /\bstir.?fry\b/i,                    item: 'Stir-fry vegetables', cat: 'produce' },
-  { re: /\bvegetable|veggie|roasted veg/i,   item: 'Mixed vegetables',    cat: 'produce' },
-  { re: /\bsalad\b/i,                        item: 'Salad leaves',        cat: 'produce' },
+  { re: /\bbroccoli\b/i,                      item: 'Broccoli',            cat: 'produce', amount: 150, unit: 'g' },
+  { re: /\bspinach\b/i,                       item: 'Spinach',             cat: 'produce', amount: 100, unit: 'g' },
+  { re: /\bkale\b/i,                          item: 'Kale',                cat: 'produce', amount: 100, unit: 'g' },
+  { re: /\basparagus\b/i,                     item: 'Asparagus',           cat: 'produce', amount: 150, unit: 'g' },
+  { re: /\bzucchini\b/i,                      item: 'Zucchini',            cat: 'produce', amount: 150, unit: 'g' },
+  { re: /\bsweet potato/i,                    item: 'Sweet potatoes',      cat: 'produce', amount: 200, unit: 'g' },
+  { re: /\btomato\b/i,                        item: 'Tomatoes',            cat: 'produce', amount: 150, unit: 'g' },
+  { re: /\bbell pepper|capsicum\b/i,          item: 'Bell peppers',        cat: 'produce', amount: 1,   unit: 'peppers' },
+  { re: /\bonion\b/i,                         item: 'Onions',              cat: 'produce', amount: 1,   unit: 'onions' },
+  { re: /\bgarlic\b/i,                        item: 'Garlic',              cat: 'produce', amount: 1,   unit: 'bulbs' },
+  { re: /\bmushroom\b/i,                      item: 'Mushrooms',           cat: 'produce', amount: 100, unit: 'g' },
+  { re: /\bcucumber\b/i,                      item: 'Cucumber',            cat: 'produce', amount: 1,   unit: 'cucumbers' },
+  { re: /\bcarrot\b/i,                        item: 'Carrots',             cat: 'produce', amount: 2,   unit: 'carrots' },
+  { re: /\bcelery\b/i,                        item: 'Celery',              cat: 'produce', amount: 2,   unit: 'stalks' },
+  { re: /\bcabbage\b/i,                       item: 'Cabbage',             cat: 'produce', amount: 150, unit: 'g' },
+  { re: /\bedamame\b/i,                       item: 'Edamame',             cat: 'produce', amount: 100, unit: 'g' },
+  { re: /\bstir.?fry\b/i,                     item: 'Stir-fry vegetables', cat: 'produce', amount: 200, unit: 'g' },
+  { re: /\bvegetable|veggie|roasted veg/i,    item: 'Mixed vegetables',    cat: 'produce', amount: 200, unit: 'g' },
+  { re: /\bsalad\b/i,                         item: 'Salad leaves',        cat: 'produce', amount: 80,  unit: 'g' },
   // Fruit
-  { re: /\bberr(y|ies)|blueberr|strawberr|raspberry/i, item: 'Mixed berries', cat: 'fruit' },
-  { re: /\bbanana\b/i,                       item: 'Bananas',             cat: 'fruit'   },
-  { re: /\bavocado\b/i,                      item: 'Avocado',             cat: 'fruit'   },
-  { re: /\bapple\b/i,                        item: 'Apples',              cat: 'fruit'   },
-  { re: /\blemon\b/i,                        item: 'Lemon',               cat: 'fruit'   },
-  { re: /\bmango\b/i,                        item: 'Mango',               cat: 'fruit'   },
-  { re: /\bfig\b/i,                          item: 'Figs',                cat: 'fruit'   },
+  { re: /\bberr(y|ies)|blueberr|strawberr|raspberry/i, item: 'Mixed berries', cat: 'fruit', amount: 150, unit: 'g' },
+  { re: /\bbanana\b/i,                        item: 'Bananas',             cat: 'fruit',   amount: 1,   unit: 'bananas' },
+  { re: /\bavocado\b/i,                       item: 'Avocado',             cat: 'fruit',   amount: 1,   unit: 'avocados' },
+  { re: /\bapple\b/i,                         item: 'Apples',              cat: 'fruit',   amount: 1,   unit: 'apples' },
+  { re: /\blemon\b/i,                         item: 'Lemon',               cat: 'fruit',   amount: 1,   unit: 'lemons' },
+  { re: /\bmango\b/i,                         item: 'Mango',               cat: 'fruit',   amount: 1,   unit: 'mangos' },
+  { re: /\bfig\b/i,                           item: 'Figs',                cat: 'fruit',   amount: 3,   unit: 'figs' },
   // Pantry
-  { re: /\blentil\b/i,                       item: 'Lentils',             cat: 'pantry'  },
-  { re: /\bchickpea\b/i,                     item: 'Chickpeas',           cat: 'pantry'  },
-  { re: /\bblack bean|kidney bean|\bbean\b/i,item: 'Beans',               cat: 'pantry'  },
-  { re: /\bhummus\b/i,                       item: 'Hummus',              cat: 'pantry'  },
-  { re: /\btahini\b/i,                       item: 'Tahini',              cat: 'pantry'  },
-  { re: /\bpeanut butter\b/i,                item: 'Peanut butter',       cat: 'pantry'  },
-  { re: /\balmond\b/i,                       item: 'Almonds',             cat: 'pantry'  },
-  { re: /\bwalnut\b/i,                       item: 'Walnuts',             cat: 'pantry'  },
-  { re: /\bcoconut\b/i,                      item: 'Coconut milk',        cat: 'pantry'  },
-  { re: /\bolive oil\b/i,                    item: 'Olive oil',           cat: 'pantry'  },
-  { re: /\bpesto\b/i,                        item: 'Pesto',               cat: 'pantry'  },
-  { re: /\btomato sauce|marinara\b/i,        item: 'Tomato sauce',        cat: 'pantry'  },
-  { re: /\bsoy sauce|tamari\b/i,             item: 'Soy sauce',           cat: 'pantry'  },
-  { re: /\bprotein powder\b/i,               item: 'Protein powder',      cat: 'pantry'  },
-  { re: /\bcollagen\b/i,                     item: 'Collagen powder',     cat: 'pantry'  },
+  { re: /\blentil\b/i,                        item: 'Lentils',             cat: 'pantry',  amount: 80,  unit: 'g' },
+  { re: /\bchickpea\b/i,                      item: 'Chickpeas',           cat: 'pantry',  amount: 100, unit: 'g' },
+  { re: /\bblack bean|kidney bean|\bbean\b/i, item: 'Beans',               cat: 'pantry',  amount: 100, unit: 'g' },
+  { re: /\bhummus\b/i,                        item: 'Hummus',              cat: 'pantry',  amount: 100, unit: 'g' },
+  { re: /\btahini\b/i,                        item: 'Tahini',              cat: 'pantry',  amount: 30,  unit: 'g' },
+  { re: /\bpeanut butter\b/i,                 item: 'Peanut butter',       cat: 'pantry',  amount: 30,  unit: 'g' },
+  { re: /\balmond\b/i,                        item: 'Almonds',             cat: 'pantry',  amount: 30,  unit: 'g' },
+  { re: /\bwalnut\b/i,                        item: 'Walnuts',             cat: 'pantry',  amount: 30,  unit: 'g' },
+  { re: /\bcoconut\b/i,                       item: 'Coconut milk',        cat: 'pantry',  amount: 200, unit: 'ml' },
+  { re: /\bolive oil\b/i,                     item: 'Olive oil',           cat: 'pantry',  amount: 15,  unit: 'ml' },
+  { re: /\bpesto\b/i,                         item: 'Pesto',               cat: 'pantry',  amount: 30,  unit: 'g' },
+  { re: /\btomato sauce|marinara\b/i,         item: 'Tomato sauce',        cat: 'pantry',  amount: 100, unit: 'g' },
+  { re: /\bsoy sauce|tamari\b/i,              item: 'Soy sauce',           cat: 'pantry',  amount: 15,  unit: 'ml' },
+  { re: /\bprotein powder\b/i,                item: 'Protein powder',      cat: 'pantry',  amount: 30,  unit: 'g' },
+  { re: /\bcollagen\b/i,                      item: 'Collagen powder',     cat: 'pantry',  amount: 10,  unit: 'g' },
 ];
 
 const PROTEIN_TYPE_FALLBACK = {
-  fish: { item: 'Fish', cat: 'protein' },
-  chicken: { item: 'Chicken', cat: 'protein' },
-  beef: { item: 'Beef', cat: 'protein' },
-  pork: { item: 'Pork', cat: 'protein' },
-  turkey: { item: 'Turkey', cat: 'protein' },
-  shrimp: { item: 'Shrimp', cat: 'protein' },
-  eggs: { item: 'Eggs', cat: 'dairy' },
-  tofu: { item: 'Tofu', cat: 'protein' },
-  legumes: { item: 'Legumes', cat: 'pantry' },
+  fish:     { item: 'Fish',    cat: 'protein', amount: 150, unit: 'g' },
+  chicken:  { item: 'Chicken', cat: 'protein', amount: 150, unit: 'g' },
+  beef:     { item: 'Beef',    cat: 'protein', amount: 150, unit: 'g' },
+  pork:     { item: 'Pork',    cat: 'protein', amount: 150, unit: 'g' },
+  turkey:   { item: 'Turkey',  cat: 'protein', amount: 150, unit: 'g' },
+  shrimp:   { item: 'Shrimp',  cat: 'protein', amount: 150, unit: 'g' },
+  eggs:     { item: 'Eggs',    cat: 'dairy',   amount: 2,   unit: 'eggs' },
+  tofu:     { item: 'Tofu',    cat: 'protein', amount: 200, unit: 'g' },
+  legumes:  { item: 'Legumes', cat: 'pantry',  amount: 100, unit: 'g' },
 };
 
 function extractIngredients(recipeName, proteinType) {
-  const found = new Map();
-  for (const { re, item, cat } of INGREDIENT_RULES) {
+  const found = new Map(); // item → { cat, amount, unit }
+  for (const { re, item, cat, amount, unit } of INGREDIENT_RULES) {
     if (re.test(recipeName) && !found.has(item)) {
-      found.set(item, cat);
+      found.set(item, { cat, amount, unit });
     }
   }
-  const hasProtein = [...found.values()].some(c => c === 'protein') || found.has('Eggs');
+  const hasProtein = [...found.values()].some(v => v.cat === 'protein') || found.has('Eggs');
   if (!hasProtein && proteinType) {
     const fb = PROTEIN_TYPE_FALLBACK[proteinType.toLowerCase()];
-    if (fb && !found.has(fb.item)) found.set(fb.item, fb.cat);
+    if (fb && !found.has(fb.item)) found.set(fb.item, { cat: fb.cat, amount: fb.amount, unit: fb.unit });
   }
-  if (found.size === 0) found.set(recipeName, 'pantry');
-  return [...found.entries()].map(([item, cat]) => ({ item, cat }));
+  if (found.size === 0) found.set(recipeName, { cat: 'pantry', amount: null, unit: null });
+  return [...found.entries()].map(([item, { cat, amount, unit }]) => ({ item, cat, amount, unit }));
 }
 
 const CAT_ORDER = ['protein', 'produce', 'grains', 'dairy', 'fruit', 'pantry'];
@@ -131,12 +133,13 @@ router.get('/grocery/:weekStart', async (req, res) => {
     const ingredientMap = {};
     meals.forEach(meal => {
       const ingredients = extractIngredients(meal.name, meal.protein_type);
-      ingredients.forEach(({ item, cat }) => {
+      ingredients.forEach(({ item, cat, amount, unit }) => {
         const key = item.toLowerCase().replace(/[^a-z0-9]/g, '_');
         if (!ingredientMap[key]) {
-          ingredientMap[key] = { key, item, category: cat, count: 0, recipes: [] };
+          ingredientMap[key] = { key, item, category: cat, count: 0, totalAmount: 0, unit: unit || null, recipes: [] };
         }
         ingredientMap[key].count++;
+        if (amount) ingredientMap[key].totalAmount += amount;
         if (!ingredientMap[key].recipes.includes(meal.name)) {
           ingredientMap[key].recipes.push(meal.name);
         }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Sheet } from '../../components/ui/Sheet'
 import { NumberField } from '../../components/ui/NumberField'
 import { createLog, deleteLog, errorMessage, sameName, updateLog, type FoodOrigin } from '../../lib/data'
@@ -10,7 +10,7 @@ import { fmt, kcalFromMacros, kcalOf, parseNumber, per100FromExtraction, scalePe
 import { MEALS, MEAL_LABELS, type Extraction, type Food, type FoodLog, type Meal, type Per100g } from '../../lib/types'
 
 type Props =
-  | { mode: 'add'; date: string; meal: Meal; foods: Food[]; onClose: () => void; onSaved: () => void }
+  | { mode: 'add'; date: string; meal: Meal; foods: Food[]; onClose: () => void; onSaved: () => void; /** Open straight on this food's form (e.g. the Today suggestion). */ food?: Food }
   | { mode: 'edit'; log: FoodLog; foods: Food[]; onClose: () => void; onSaved: () => void }
 
 type Step = 'search' | 'scan' | 'link' | 'reading' | 'form'
@@ -75,6 +75,12 @@ export function LogSheet(props: Props) {
     })
     setStep('form')
   }
+
+  const preset = props.mode === 'add' ? props.food : undefined
+  useEffect(() => {
+    if (preset) pick(preset)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function startNew() {
     setPicked(null)

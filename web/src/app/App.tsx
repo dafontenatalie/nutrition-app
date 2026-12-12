@@ -5,19 +5,27 @@ import { Login } from '../features/auth/Login'
 import { TodayPage, type TodayRequest } from '../features/log/TodayPage'
 import { BottomBar, type NavItem } from './BottomBar'
 import { WeekPage } from '../features/week/WeekPage'
+import { DiaryPage } from '../features/diary/DiaryPage'
 import { todayISO } from '../lib/dates'
 import { TargetsPage } from '../features/targets/TargetsPage'
+import { BurnGoalForm } from '../features/targets/BurnGoalForm'
+import type { Meal } from '../lib/types'
 
-type Tab = 'today' | 'week' | 'settings'
+type Tab = 'today' | 'week' | 'diary' | 'settings'
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [tab, setTab] = useState<Tab>('today')
   const [request, setRequest] = useState<TodayRequest>(null)
   const [date, setDate] = useState(todayISO())
+  const [focusMeal, setFocusMeal] = useState<Meal | null>(null)
 
   const onNav = (item: NavItem) => {
-    if (item === 'today' || item === 'week') return setTab(item)
+    if (item === 'today' || item === 'week' || item === 'diary') {
+      setFocusMeal(null)
+      return setTab(item)
+    }
+    // Chat and Add food open over Today.
     setTab('today')
     setRequest(r => ({ kind: item, n: (r?.n ?? 0) + 1 }))
   }
@@ -28,6 +36,10 @@ export function App() {
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
     return () => data.subscription.unsubscribe()
   }, [])
+
+  useEffect(() => {
+    if (!focusMeal) window.scrollTo(0, 0)
+  }, [tab, focusMeal])
 
   if (!supabaseConfigured) {
     return (
@@ -43,8 +55,8 @@ export function App() {
   if (!session) return <Login />
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col">
-      <main className="flex-1 px-2 pt-safe" style={{ paddingBottom: 'calc(104px + env(safe-area-inset-bottom))' }}>
+    <div className="mx-auto flex min-h-full max-w-md flex-col overflow-x-clip">
+      <main className="flex-1 px-2 pt-safe" style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}>
         <div className="pt-2">
           {tab === 'today' && (
             <TodayPage
@@ -52,7 +64,10 @@ export function App() {
               onDateChange={setDate}
               onGoToTargets={() => setTab('settings')}
               onSettings={() => setTab('settings')}
-              onWeekDetails={() => setTab('week')}
+              onViewDetails={meal => {
+                setFocusMeal(meal)
+                setTab('diary')
+              }}
               request={request}
             />
           )}
@@ -62,10 +77,13 @@ export function App() {
                 setDate(d)
                 setTab('today')
               }}
+              onChat={() => onNav('chat')}
             />
           )}
+          {tab === 'diary' && <DiaryPage date={date} onDateChange={setDate} focusMeal={focusMeal} />}
           {tab === 'settings' && (
-            <div className="px-3 pt-4">
+            <div className="px-4 pt-6">
+              <BurnGoalForm />
               <TargetsPage />
               <button onClick={() => supabase.auth.signOut()} className="mt-8 w-full py-2 text-sm text-muted">
                 Sign out ({session.user.email})

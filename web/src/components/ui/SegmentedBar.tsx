@@ -23,7 +23,7 @@ export function SegmentedBar({ value, max, unit, label, segments = 20, size = 'c
   const filled = ratio >= 1 ? segments : value > 0 ? Math.min(segments - 1, Math.max(1, Math.floor(ratio * segments))) : 0
   const over = value - max
   const height = size === 'hero' ? 'h-7' : 'h-2.5'
-  const on = tone === 'dark' ? 'bg-accent-on-dark' : 'bg-accent'
+  const on = tone === 'dark' ? 'bg-lavender' : 'bg-accent'
   const off = tone === 'dark' ? 'bg-empty-on-dark' : 'bg-line'
   const stagger = Math.min(20, 300 / segments)
 

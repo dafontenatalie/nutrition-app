@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/commissioner": "^5.3.1",
     "@fontsource-variable/geist": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "barcode-detector": "^3.2.6",

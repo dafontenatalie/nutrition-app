@@ -3,6 +3,7 @@ import { errorMessage, fetchDayTotals, type DayTotal } from '../../lib/data'
 import { addDays, startOfWeek, todayISO, weekDays } from '../../lib/dates'
 import { fmt } from '../../lib/nutrition'
 import { WeekBlock } from './WeekBlock'
+import { ChatIcon } from '../../app/BottomBar'
 
 const int = (n: number) => Math.round(n).toLocaleString('en-GB')
 const label = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
@@ -16,7 +17,7 @@ const range = (monday: string) => {
 }
 
 /** Week tab: the bars plus one outline row per day; tap a day to open it. */
-export function WeekPage({ onOpenDay }: { onOpenDay: (date: string) => void }) {
+export function WeekPage({ onOpenDay, onChat }: { onOpenDay: (date: string) => void; onChat: () => void }) {
   const [anchor, setAnchor] = useState(todayISO())
   const [days, setDays] = useState<DayTotal[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -33,21 +34,29 @@ export function WeekPage({ onOpenDay }: { onOpenDay: (date: string) => void }) {
 
   return (
     <div className="space-y-2">
-      <section className="rise flex items-center justify-between rounded-card bg-ink px-5 py-4 text-white">
-        <button onClick={() => setAnchor(a => addDays(a, -7))} aria-label="Previous week" className="flex h-9 w-9 items-center justify-center rounded-full text-lg text-ink-muted-on-dark">
-          ‹
+      <div className="flex gap-2 pt-4">
+        <section className="rise flex flex-1 items-center rounded-card bg-ink px-5 py-3.5 text-white">
+          <button onClick={() => setAnchor(a => addDays(a, -7))} aria-label="Previous week" className="text-lavender">
+            <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden className="-rotate-90"><path d="M20.4 19.146L16 15.384L11.6 19.146L11.6 15.934L15.186 12.854L16.814 12.854L20.4 15.934L20.4 19.146Z" fill="currentColor" /></svg>
+          </button>
+          <p className="tabular flex-1 text-center leading-4">
+            <span className="block text-[12px] font-medium text-ink-muted-on-dark">Week</span>
+            <span className="block font-ui text-label">{range(monday)}</span>
+          </p>
+          <button onClick={() => setAnchor(a => addDays(a, 7))} disabled={thisWeek} aria-label="Next week" className="text-lavender disabled:opacity-30">
+            <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden className="rotate-90"><path d="M20.4 19.146L16 15.384L11.6 19.146L11.6 15.934L15.186 12.854L16.814 12.854L20.4 15.934L20.4 19.146Z" fill="currentColor" /></svg>
+          </button>
+        </section>
+        <button onClick={onChat} aria-label="Chat" className="flex size-14 shrink-0 items-center justify-center rounded-full bg-ink text-white shadow-[0_6px_20px_rgba(17,24,26,0.18)]">
+          <ChatIcon />
         </button>
-        <p className="tabular text-label">{range(monday)}</p>
-        <button onClick={() => setAnchor(a => addDays(a, 7))} disabled={thisWeek} aria-label="Next week" className="flex h-9 w-9 items-center justify-center rounded-full text-lg text-ink-muted-on-dark disabled:opacity-30">
-          ›
-        </button>
-      </section>
+      </div>
 
       {error && <p className="rounded-card border border-line p-4 text-sm">{error}</p>}
-      {days && <WeekBlock days={days} selected={thisWeek ? todayISO() : ''} onPickDay={onOpenDay} tall />}
+      {days && <div className="pt-6 pb-2"><WeekBlock days={days} selected={thisWeek ? todayISO() : ''} onPickDay={onOpenDay} /></div>}
 
       {days && (
-        <section className="rise rounded-card bg-ink p-5 text-white">
+        <section className="rise mx-4 rounded-block bg-ink p-4 text-white">
           <p className="text-label text-ink-muted-on-dark">Average on logged days</p>
           <p className="tabular mt-1">
             <span className="text-display">{int(avg)}</span>
@@ -60,7 +69,7 @@ export function WeekPage({ onOpenDay }: { onOpenDay: (date: string) => void }) {
         <button
           key={d.date}
           onClick={() => onOpenDay(d.date)}
-          className="rise flex w-full items-center justify-between gap-3 rounded-card border border-line px-5 py-4 text-left"
+          className="rise mx-4 flex w-[calc(100%-2rem)] items-center justify-between gap-3 rounded-block border border-ink px-4 py-4 text-left"
         >
           <span className="text-body">{label(d.date)}</span>
           <span className="tabular flex items-center gap-3 text-body">

@@ -256,6 +256,20 @@ export async function fetchDisplayName(): Promise<string | null> {
   return data?.display_name?.trim() || null
 }
 
+/** Daily burn goal (informational). Null when unset or before the column's migration is applied. */
+export async function fetchBurnGoal(): Promise<number | null> {
+  const { data, error } = await supabase.from('profiles').select('burn_goal_kcal').maybeSingle()
+  if (error) return null
+  return (data as { burn_goal_kcal: number | null } | null)?.burn_goal_kcal ?? null
+}
+
+export async function saveBurnGoal(kcal: number | null): Promise<void> {
+  const { data: u } = await supabase.auth.getUser()
+  if (!u.user) throw new Error('Not signed in')
+  const { error } = await supabase.from('profiles').update({ burn_goal_kcal: kcal }).eq('user_id', u.user.id)
+  if (error) throw error
+}
+
 // ---------- activity (Garmin) ----------
 
 export async function fetchActivity(date: string): Promise<{ day: DailyActivity | null; workouts: Activity[] }> {

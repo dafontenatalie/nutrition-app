@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/commissioner";
 @import "./styles/tokens.css";
 
 /* Tailwind names mapped onto the tokens (bg-accent, text-ink-muted, rounded-card, …). */
@@ -15,6 +16,14 @@
   --color-accent-on-dark: var(--accent-on-dark);
   --color-accent-soft: var(--accent-soft);
   --color-empty-on-dark: var(--empty-on-dark);
+  --color-lavender: var(--lavender);
+  --color-track: var(--track);
+  --color-status-on: var(--status-on);
+  --color-status-watch: var(--status-watch);
+  --color-status-off: var(--status-off);
+  --font-ui: var(--font-ui);
+  --radius-block: var(--radius-block);
+  --radius-chip: var(--radius-chip);
   --radius-card: var(--radius-card);
   --radius-tile: var(--radius-tile);
   --radius-button: var(--radius-button);
@@ -34,6 +43,7 @@
 @utility text-display { font-size: 44px; line-height: 48px; font-weight: 600; letter-spacing: -0.02em; }
 @utility text-title { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
 @utility text-body { font-size: 16px; line-height: 24px; }
+@utility text-headline { font-size: 32px; line-height: 39px; font-weight: 400; letter-spacing: -0.01em; }
 @utility text-label { font-size: 13px; line-height: 16px; font-weight: 500; }
 
 html, body, #root { height: 100%; }

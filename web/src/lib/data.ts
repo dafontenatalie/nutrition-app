@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import { scalePer100g } from './nutrition'
-import type { DailyTarget, Food, FoodLog, Macros, Meal, Per100g } from './types'
+import type { DailyTarget, Extras100g, Food, FoodLog, Macros, Meal, Per100g } from './types'
 
 const num = (v: unknown) => (v === null || v === undefined ? v : Number(v))
 
@@ -101,6 +101,15 @@ export async function fetchLogs(date: string): Promise<FoodLog[]> {
   return (data as FoodLog[]).map(normalizeLog)
 }
 
+/** Where a new food's values came from (phase 3: label photo or web page). */
+export interface FoodOrigin {
+  kind: 'manual' | 'label_photo' | 'url'
+  brand?: string | null
+  sourceUrl?: string | null
+  labelImagePath?: string | null
+  extras?: Extras100g
+}
+
 export interface LogInput {
   date: string
   meal: Meal
@@ -109,7 +118,11 @@ export interface LogInput {
   per100: Per100g
   /** Food picked from the library, if any. */
   food: Food | null
+  origin?: FoodOrigin
 }
+
+const LOG_SOURCE = { manual: 'manual', label_photo: 'photo', url: 'url' } as const
+const sameBrand = (a: string | null | undefined, b: string | null | undefined) => sameName(a ?? '', b ?? '')
 
 /**
  * New log: reuse the picked food (or an existing food with the same name), else create one.
@@ -118,7 +131,9 @@ export interface LogInput {
  */
 export async function createLog(input: LogInput, library: Food[]): Promise<void> {
   const name = input.name.trim()
-  let food = input.food ?? library.find(f => !f.brand && sameName(f.name, name)) ?? null
+  const origin = input.origin ?? { kind: 'manual' }
+  const brand = origin.brand?.trim() || null
+  let food = input.food ?? library.find(f => sameName(f.name, name) && sameBrand(f.brand, brand)) ?? null
 
   if (food) {
     if (!samePer100(food, input.per100)) {
@@ -128,7 +143,16 @@ export async function createLog(input: LogInput, library: Food[]): Promise<void>
   } else {
     const { data, error } = await supabase
       .from('foods')
-      .insert({ name, ...input.per100, default_grams: input.grams, source: 'manual' })
+      .insert({
+        name,
+        brand,
+        ...input.per100,
+        ...(origin.extras ?? {}),
+        default_grams: input.grams,
+        source: origin.kind,
+        source_url: origin.sourceUrl ?? null,
+        label_image_path: origin.labelImagePath ?? null,
+      })
       .select()
       .single()
     if (error) throw error
@@ -144,7 +168,7 @@ export async function createLog(input: LogInput, library: Food[]): Promise<void>
     grams: input.grams,
     ...input.per100,
     ...macros,
-    source: 'manual',
+    source: LOG_SOURCE[origin.kind],
   })
   if (error) throw error
 }

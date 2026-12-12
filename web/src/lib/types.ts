@@ -64,3 +64,29 @@ export interface FoodLog extends Macros, Partial<Per100g> {
   note: string | null
   created_at: string
 }
+
+/** What the extract-nutrition function read from a label or page (values as printed). */
+export interface Extraction {
+  found: boolean
+  name: string | null
+  brand: string | null
+  basis: 'per_100g' | 'per_100ml' | 'per_serving'
+  serving_size_g: number | null
+  serving_label: string | null
+  energy_kcal: number | null
+  energy_kj: number | null
+  protein_g: number | null
+  carbs_g: number | null
+  fat_g: number | null
+  fiber_g: number | null
+  sugar_g: number | null
+  salt_g: number | null
+  confidence: 'high' | 'medium' | 'low'
+  notes: string | null
+}
+
+export interface Extras100g {
+  fiber_100g: number | null
+  sugar_100g: number | null
+  salt_100g: number | null
+}

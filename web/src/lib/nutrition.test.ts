@@ -32,3 +32,38 @@ describe('parseNumber', () => {
     expect(parseNumber('abc')).toBeNaN()
   })
 })
+
+import { kcalOf, per100FromExtraction } from './nutrition'
+import type { Extraction } from './types'
+
+const base: Extraction = {
+  found: true, name: 'Atún claro', brand: 'Calvo', basis: 'per_100g', serving_size_g: null, serving_label: null,
+  energy_kcal: 186, energy_kj: 778, protein_g: 25, carbs_g: 0, fat_g: 9.5, fiber_g: null, sugar_g: 0, salt_g: 0.95,
+  confidence: 'high', notes: null,
+}
+
+describe('per100FromExtraction', () => {
+  it('passes per-100 g values through', () => {
+    const r = per100FromExtraction(base)
+    expect(r.per100).toEqual({ kcal_100g: 186, protein_100g: 25, carbs_100g: 0, fat_100g: 9.5 })
+    expect(r.extras.salt_100g).toBe(0.95)
+  })
+  it('derives kcal from kJ only when kcal is missing', () => {
+    expect(kcalOf({ energy_kcal: null, energy_kj: 778 })).toBeCloseTo(185.95, 1)
+    expect(kcalOf({ energy_kcal: 186, energy_kj: 9999 })).toBe(186)
+  })
+  it('scales per-serving values using the printed serving weight', () => {
+    const r = per100FromExtraction({ ...base, basis: 'per_serving', serving_size_g: 80, energy_kcal: 149, protein_g: 20, fat_g: 7.6 })
+    expect(r.per100?.kcal_100g).toBe(186.3)
+    expect(r.per100?.protein_100g).toBe(25)
+    expect(r.per100?.fat_100g).toBe(9.5)
+  })
+  it('asks for the serving weight when it is unknown, then uses it', () => {
+    const ex = { ...base, basis: 'per_serving' as const, serving_size_g: null, energy_kcal: 420, protein_g: 30 }
+    expect(per100FromExtraction(ex).needsServingGrams).toBe(true)
+    expect(per100FromExtraction(ex, 350).per100?.kcal_100g).toBe(120)
+  })
+  it('keeps missing values null', () => {
+    expect(per100FromExtraction({ ...base, protein_g: null }).per100?.protein_100g).toBeNull()
+  })
+})

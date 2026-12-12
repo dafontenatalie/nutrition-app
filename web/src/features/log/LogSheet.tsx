@@ -1,24 +1,36 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Sheet } from '../../components/ui/Sheet'
 import { NumberField } from '../../components/ui/NumberField'
-import { createLog, deleteLog, errorMessage, sameName, updateLog } from '../../lib/data'
-import { fmt, kcalFromMacros, parseNumber, scalePer100g } from '../../lib/nutrition'
-import { MEALS, MEAL_LABELS, type Food, type FoodLog, type Meal, type Per100g } from '../../lib/types'
+import { createLog, deleteLog, errorMessage, sameName, updateLog, type FoodOrigin } from '../../lib/data'
+import { extractFromPhoto, extractFromUrl, resizeImage, uploadLabelPhoto, type ExtractResult } from '../../lib/extract'
+import { fmt, kcalFromMacros, kcalOf, parseNumber, per100FromExtraction, scalePer100g } from '../../lib/nutrition'
+import { MEALS, MEAL_LABELS, type Extraction, type Food, type FoodLog, type Meal, type Per100g } from '../../lib/types'
 
 type Props =
   | { mode: 'add'; date: string; meal: Meal; foods: Food[]; onClose: () => void; onSaved: () => void }
   | { mode: 'edit'; log: FoodLog; foods: Food[]; onClose: () => void; onSaved: () => void }
+
+type Step = 'search' | 'link' | 'reading' | 'form'
 
 /** Accent- and case-insensitive, so "salmon" finds "Salmón". */
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 
 const str = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n))
 
+interface Imported {
+  extraction: Extraction
+  origin: FoodOrigin
+  truncated: boolean
+}
+
 export function LogSheet(props: Props) {
   const editing = props.mode === 'edit' ? props.log : null
-  const [step, setStep] = useState<'search' | 'form'>(editing ? 'form' : 'search')
+  const [step, setStep] = useState<Step>(editing ? 'form' : 'search')
   const [query, setQuery] = useState('')
+  const [link, setLink] = useState('')
   const [picked, setPicked] = useState<Food | null>(null)
+  const [imported, setImported] = useState<Imported | null>(null)
+  const [servingGrams, setServingGrams] = useState('')
   const [meal, setMeal] = useState<Meal>(editing ? editing.meal : props.mode === 'add' ? props.meal : 'breakfast')
   const [form, setForm] = useState({
     name: editing?.label ?? '',
@@ -31,6 +43,7 @@ export function LogSheet(props: Props) {
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const results = useMemo(() => {
     const q = norm(query)
@@ -40,6 +53,7 @@ export function LogSheet(props: Props) {
 
   function pick(f: Food) {
     setPicked(f)
+    setImported(null)
     setForm({
       name: f.name,
       kcal: str(f.kcal_100g),
@@ -53,8 +67,76 @@ export function LogSheet(props: Props) {
 
   function startNew() {
     setPicked(null)
+    setImported(null)
     setForm({ name: query.trim(), kcal: '', protein: '', carbs: '', fat: '', grams: '' })
     setStep('form')
+  }
+
+  /** Fill the form from what Claude read; the per-100 g maths happens in code (per100FromExtraction). */
+  function applyImport(result: ExtractResult, origin: Omit<FoodOrigin, 'brand' | 'extras'>) {
+    const ex = result.extraction
+    const converted = per100FromExtraction(ex)
+    setPicked(null)
+    setImported({ extraction: ex, origin: { ...origin, brand: ex.brand, extras: converted.extras }, truncated: result.truncated })
+    setServingGrams('')
+    setForm({
+      name: ex.name ?? '',
+      kcal: str(converted.per100?.kcal_100g),
+      protein: str(converted.per100?.protein_100g),
+      carbs: str(converted.per100?.carbs_100g),
+      fat: str(converted.per100?.fat_100g),
+      grams: str(ex.serving_size_g),
+    })
+    setStep('form')
+  }
+
+  function onServingGrams(v: string) {
+    setServingGrams(v)
+    if (!imported) return
+    const g = parseNumber(v)
+    if (!Number.isFinite(g) || g <= 0) return
+    const converted = per100FromExtraction(imported.extraction, g)
+    setImported(i => (i ? { ...i, origin: { ...i.origin, extras: converted.extras } } : i))
+    setForm(f => ({
+      ...f,
+      kcal: str(converted.per100?.kcal_100g),
+      protein: str(converted.per100?.protein_100g),
+      carbs: str(converted.per100?.carbs_100g),
+      fat: str(converted.per100?.fat_100g),
+      grams: f.grams || v,
+    }))
+  }
+
+  async function onPhoto(file: File | undefined) {
+    if (!file) return
+    setError(null)
+    setStep('reading')
+    try {
+      const path = await uploadLabelPhoto(await resizeImage(file))
+      const result = await extractFromPhoto(path)
+      if (!result.extraction.found) throw new Error('No nutrition table found in that photo. Try a closer, straight-on shot.')
+      applyImport(result, { kind: 'label_photo', labelImagePath: path })
+    } catch (e) {
+      setError(errorMessage(e))
+      setStep('search')
+    } finally {
+      if (fileInput.current) fileInput.current.value = ''
+    }
+  }
+
+  async function onLink(e: FormEvent) {
+    e.preventDefault()
+    if (!link.trim()) return
+    setError(null)
+    setStep('reading')
+    try {
+      const result = await extractFromUrl(link.trim())
+      if (!result.extraction.found) throw new Error('No nutrition information found on that page.')
+      applyImport(result, { kind: 'url', sourceUrl: result.sourceUrl ?? link.trim() })
+    } catch (e) {
+      setError(errorMessage(e))
+      setStep('link')
+    }
   }
 
   const per100: Per100g = {
@@ -72,7 +154,8 @@ export function LogSheet(props: Props) {
     per100.fat_100g <= 100
   const valid = form.name.trim().length > 0 && per100Valid && Number.isFinite(grams) && grams > 0
   const preview = valid ? scalePer100g(per100, grams) : null
-  const labelMismatch = per100Valid && per100.kcal_100g > 0 && Math.abs(kcalFromMacros(per100) - per100.kcal_100g) > Math.max(25, per100.kcal_100g * 0.2)
+  const labelMismatch =
+    per100Valid && per100.kcal_100g > 0 && Math.abs(kcalFromMacros(per100) - per100.kcal_100g) > Math.max(25, per100.kcal_100g * 0.2)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -85,7 +168,7 @@ export function LogSheet(props: Props) {
       } else if (props.mode === 'add') {
         // A picked food whose name was edited becomes a new food.
         const food = picked && sameName(picked.name, form.name) ? picked : null
-        await createLog({ date: props.date, meal, name: form.name, grams, per100, food }, props.foods)
+        await createLog({ date: props.date, meal, name: form.name, grams, per100, food, origin: imported?.origin }, props.foods)
       }
       props.onSaved()
     } catch (e) {
@@ -106,11 +189,73 @@ export function LogSheet(props: Props) {
     }
   }
 
+  const addTitle = `Add to ${MEAL_LABELS[meal].toLowerCase()}`
+
+  if (step === 'reading') {
+    return (
+      <Sheet title={addTitle} onClose={props.onClose}>
+        <div className="flex flex-col items-center py-12 text-center" role="status">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-brand" />
+          <p className="mt-4 text-sm font-medium">Reading the nutrition info…</p>
+          <p className="mt-1 text-xs text-muted">This usually takes a few seconds.</p>
+        </div>
+      </Sheet>
+    )
+  }
+
+  if (step === 'link') {
+    return (
+      <Sheet title="Add from a link" onClose={props.onClose}>
+        <form onSubmit={onLink} className="space-y-3">
+          <button type="button" onClick={() => { setError(null); setStep('search') }} className="text-sm text-brand">
+            ← Back
+          </button>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted">Product or recipe page</span>
+            <input
+              autoFocus
+              type="url"
+              inputMode="url"
+              placeholder="https://…"
+              value={link}
+              onChange={e => setLink(e.target.value)}
+              className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 outline-none focus:border-brand"
+            />
+          </label>
+          {error && <p className="text-sm text-over">{error}</p>}
+          <button disabled={!link.trim()} className="w-full rounded-xl bg-brand py-3 font-medium text-white disabled:opacity-50">
+            Read nutrition info
+          </button>
+          <p className="text-xs text-muted">You’ll review the values before anything is saved.</p>
+        </form>
+      </Sheet>
+    )
+  }
+
   if (step === 'search') {
     return (
-      <Sheet title={`Add to ${MEAL_LABELS[meal].toLowerCase()}`} onClose={props.onClose}>
+      <Sheet title={addTitle} onClose={props.onClose}>
         <input
-          autoFocus
+          type="file"
+          accept="image/*"
+          capture="environment"
+          ref={fileInput}
+          className="hidden"
+          onChange={e => onPhoto(e.target.files?.[0])}
+        />
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <button
+            onClick={() => fileInput.current?.click()}
+            className="rounded-xl bg-brand/10 px-3 py-3 text-sm font-medium text-brand"
+          >
+            Scan label
+          </button>
+          <button onClick={() => { setError(null); setStep('link') }} className="rounded-xl bg-brand/10 px-3 py-3 text-sm font-medium text-brand">
+            From a link
+          </button>
+        </div>
+        {error && <p className="mb-3 rounded-xl bg-over/10 p-3 text-sm text-over">{error}</p>}
+        <input
           type="search"
           placeholder="Search your foods"
           value={query}
@@ -144,10 +289,12 @@ export function LogSheet(props: Props) {
   }
 
   const set = (k: keyof typeof form) => (v: string) => setForm(f => ({ ...f, [k]: v }))
+  const ex = imported?.extraction
+  const needsServing = !!ex && ex.basis === 'per_serving' && !ex.serving_size_g
 
   return (
     <Sheet
-      title={editing ? 'Edit entry' : picked ? picked.name : 'New food'}
+      title={editing ? 'Edit entry' : imported ? 'Check the values' : picked ? picked.name : 'New food'}
       onClose={props.onClose}
       footer={
         <div className="space-y-2">
@@ -175,16 +322,49 @@ export function LogSheet(props: Props) {
     >
       <form id="log-form" onSubmit={submit} className="space-y-4">
         {!editing && (
-          <button type="button" onClick={() => setStep('search')} className="text-sm text-brand">
+          <button type="button" onClick={() => { setError(null); setStep('search') }} className="text-sm text-brand">
             ← Back to search
           </button>
         )}
+
+        {ex && (
+          <div className={`rounded-xl p-3 text-xs ${ex.confidence === 'high' ? 'bg-brand/10' : 'bg-carbs/15'}`}>
+            <p className="font-semibold">
+              {imported.origin.kind === 'label_photo' ? 'Read from your photo' : 'Read from the page'}
+              {ex.brand ? ` · ${ex.brand}` : ''} · {ex.confidence} confidence
+            </p>
+            <p className="mt-1">
+              Check these against the {imported.origin.kind === 'label_photo' ? 'label' : 'page'} before logging.
+              {ex.basis === 'per_100ml' && ' Values are per 100 ml, used as per 100 g.'}
+              {ex.basis === 'per_serving' && ex.serving_size_g && ` Converted from per serving (${fmt(ex.serving_size_g)} g).`}
+              {ex.energy_kcal == null && ex.energy_kj != null && ' Calories converted from kJ.'}
+              {imported.truncated && ' The page was long, so only its first part was read.'}
+            </p>
+            {ex.notes && <p className="mt-1 italic">{ex.notes}</p>}
+          </div>
+        )}
+
+        {needsServing && ex && (
+          <div className="rounded-xl border border-line p-3">
+            <p className="text-xs">
+              Values are per serving{ex.serving_label ? ` (${ex.serving_label})` : ''}:{' '}
+              <span className="tabular">
+                {fmt(kcalOf(ex) ?? 0)} kcal · P {fmt(ex.protein_g ?? 0)} · C {fmt(ex.carbs_g ?? 0)} · F {fmt(ex.fat_g ?? 0)}
+              </span>
+              . How much does one serving weigh?
+            </p>
+            <div className="mt-2">
+              <NumberField id="f-serving" label="One serving" suffix="g" value={servingGrams} onChange={onServingGrams} autoFocus />
+            </div>
+          </div>
+        )}
+
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-muted">Name</span>
           <input
             value={form.name}
             onChange={e => set('name')(e.target.value)}
-            autoFocus={!picked && !editing}
+            autoFocus={!picked && !editing && !imported}
             className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 outline-none focus:border-brand"
           />
         </label>
@@ -205,7 +385,7 @@ export function LogSheet(props: Props) {
         </fieldset>
 
         <div className="grid grid-cols-2 gap-3">
-          <NumberField id="f-grams" label="Amount eaten" suffix="g" value={form.grams} onChange={set('grams')} autoFocus={!!picked} />
+          <NumberField id="f-grams" label="Amount eaten" suffix="g" value={form.grams} onChange={set('grams')} autoFocus={!!picked || (!!imported && !needsServing)} />
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-muted">Meal</span>
             <select

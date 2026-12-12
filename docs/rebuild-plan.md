@@ -136,8 +136,7 @@ nutrition-app/
 | `web/.env.local` (public by design, protected by RLS) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | 1 |
 | Edge function secrets | `AI_PROVIDER` (default `groq`), `AI_MODEL` (default per provider), `AI_API_KEY`, optional `AI_BASE_URL` | 3–4 |
 | `web/.env.local` | `VITE_ENABLE_AI_IMPORT=true` shows label-photo / link buttons; `VITE_FUNCTIONS_URL` only for a locally running function | 3 |
-| Edge function secrets | `GARMIN_*` (names depend on the access route) | 5 |
-| Auto-provided in functions | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (scheduled Garmin job only) | 5 |
+| Edge function secrets | `GARMIN_API_KEY` (Garmin Connect personal API key; expires, renew in Garmin Connect), `GARMIN_OWNER_EMAIL` (only this app account may sync), optional `AI_CHAT_MODEL` | 4 |
 | Local only, optional import | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (read-only use) | 2 |
 
 ## 6. Build order
@@ -145,13 +144,13 @@ nutrition-app/
 1. **Manual log + rings.** Supabase schema + RLS, magic-link login, Targets screen (dated rows), Today screen with kcal + macro rings and logs grouped by 6 meals, manual log (search your foods first, or enter a new one per 100 g + grams), edit/delete entries.
 2. **Optional history import.** A read-only script copying v1 unplanned meals + confirmed planned meals into `food_logs` (macros copied, source `import`). It's simple, so it's kept, but skip it if you don't want old data.
 3. **Smart input (free version, done).** Barcode scan (camera, photo or typed number) and name search via Open Food Facts → you review → saved to `foods` with its barcode → logged at your portion. A re-scan finds your saved food without a network call. Label photos and links (`supabase/functions/extract-nutrition`) use the AI only when Open Food Facts can't answer: a photo's barcode is tried first, and links to OFF or to shop pages with a barcode are answered by OFF.
-4. **AI chat.** Questions answered from your foods and remaining targets, with a one-tap "log this". Uses the same swappable provider (Groq free tier to start). Maths stays in code: the AI picks foods and amounts, code computes the macros.
-5. **Garmin.** kcal burned + activities per day. Day view shows eaten vs burned.
+4. **AI chat + Garmin (built 2026-12-12).** "Ask" sheet (`supabase/functions/ask`): the AI turns a message into intent + foods + grams as validated JSON; the app matches saved foods → Open Food Facts (branded products) → AI estimate (marked), computes macros, grams-for-a-goal and what's left, and logs only on tap. Garmin (`supabase/functions/garmin-sync`) uses Garmin's official **Personal API** (read-only, personal key → 24 h token): daily resting/active/total kcal, steps and workouts into `daily_activity` / `activities`, synced on app open (max every 15 min) or by tap. Burned is shown for information; the nutritionist's targets are not adjusted.
+5. *(merged into 4)*
 6. **Trends.** Weekly/monthly charts.
 
 ## 7. Open questions
 
-1. **Garmin access** (before phase 5): what access do you actually have? Official Garmin APIs are normally approval-based.
+1. ~~Garmin access~~: resolved: official Personal API key.
 2. **Hosting** (before deploy): static frontend on Vercel, or keep Railway?
 3. **History import** (phase 2): do you want it, or start fresh?
-4. **Later:** barcode lookup via Open Food Facts?
+4. ~~Barcode lookup via Open Food Facts~~: done in phase 3.

@@ -2,14 +2,22 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from '../lib/supabase'
 import { Login } from '../features/auth/Login'
-import { TodayPage } from '../features/log/TodayPage'
+import { TodayPage, type TodayRequest } from '../features/log/TodayPage'
+import { BottomBar, type NavItem } from './BottomBar'
 import { TargetsPage } from '../features/targets/TargetsPage'
 
-type Tab = 'today' | 'targets'
+type Tab = 'today' | 'settings'
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [tab, setTab] = useState<Tab>('today')
+  const [request, setRequest] = useState<TodayRequest>(null)
+
+  const onNav = (item: NavItem) => {
+    if (item === 'today' || item === 'settings') return setTab(item)
+    setTab('today')
+    setRequest(r => ({ kind: item, n: (r?.n ?? 0) + 1 }))
+  }
 
   useEffect(() => {
     if (!supabaseConfigured) return
@@ -33,35 +41,17 @@ export function App() {
 
   return (
     <div className="mx-auto flex min-h-full max-w-md flex-col">
-      <main className="flex-1 px-4 pt-safe pb-28">
-        <div className="pt-4">
-          {tab === 'today' ? <TodayPage onGoToTargets={() => setTab('targets')} /> : <TargetsPage />}
+      <main className="flex-1 px-5 pt-safe" style={{ paddingBottom: 'calc(120px + env(safe-area-inset-bottom))' }}>
+        <div className="pt-6">
+          {tab === 'today' ? <TodayPage onGoToTargets={() => setTab('settings')} request={request} /> : <TargetsPage />}
         </div>
-        {tab === 'targets' && (
+        {tab === 'settings' && (
           <button onClick={() => supabase.auth.signOut()} className="mt-8 w-full py-2 text-sm text-muted">
             Sign out ({session.user.email})
           </button>
         )}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 border-t border-line bg-surface/95 backdrop-blur pb-safe">
-        <div className="mx-auto grid max-w-md grid-cols-2">
-          {(
-            [
-              ['today', 'Today'],
-              ['targets', 'Targets'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={`py-3.5 text-sm font-medium ${tab === key ? 'text-brand' : 'text-muted'}`}
-              aria-current={tab === key ? 'page' : undefined}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <BottomBar active={tab} onSelect={onNav} />
     </div>
   )
 }

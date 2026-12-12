@@ -219,6 +219,14 @@ export async function deleteLog(id: string): Promise<void> {
   if (error) throw error
 }
 
+// ---------- profile ----------
+
+export async function fetchDisplayName(): Promise<string | null> {
+  const { data, error } = await supabase.from('profiles').select('display_name').maybeSingle()
+  if (error) throw error
+  return data?.display_name?.trim() || null
+}
+
 // ---------- activity (Garmin) ----------
 
 export async function fetchActivity(date: string): Promise<{ day: DailyActivity | null; workouts: Activity[] }> {

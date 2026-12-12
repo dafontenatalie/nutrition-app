@@ -1,0 +1,28 @@
+/* Design tokens — the single source for colour, type, radius and spacing.
+   Contrast (WCAG 2.1): ink on bg 16.5:1 · ink-muted on bg 5.0:1, on surface 5.5:1, on accent-soft 4.6:1 ·
+   accent on accent-soft 6.3:1 · accent-on-dark on ink 11:1 · ink-muted-on-dark on ink 7.1:1 ·
+   filled vs empty segment: 5.9:1 (light), 7.8:1 (dark).
+   --ink-muted is #636B6A (spec #6B7372 measured 4.46:1 on bg, just under AA). */
+:root {
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --ink: #11181a;
+  --ink-muted: #636b6a;
+  --ink-muted-on-dark: #9ba5a4;
+  --line: #e6e4de;
+  --accent: #2e5e3e;
+  --accent-on-dark: #a8d5b0;
+  --accent-soft: #e3eee4;
+  --empty-on-dark: #2a3436;
+
+  --font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --radius-card: 28px;
+  --radius-tile: 20px;
+  --radius-button: 18px;
+  --radius-pill: 999px;
+
+  --space-screen: 20px;
+  --space-card: 20px;
+  --space-gap: 12px;
+}

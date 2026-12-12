@@ -33,12 +33,12 @@ interface Props {
 /** Energy burned from Garmin, for information: the nutritionist's targets are not adjusted. */
 export function BurnedCard({ isToday, day, workouts, eatenKcal, syncing, syncError, onSync }: Props) {
   return (
-    <section className="rounded-2xl bg-surface px-4 py-3" aria-label="Burned (Garmin)">
+    <section className="rise rounded-card bg-surface p-5" aria-label="Burned (Garmin)">
       <div className="flex items-baseline justify-between">
-        <h2 className="font-medium">
-          Burned{isToday && day ? <span className="text-xs font-normal text-muted"> · so far</span> : null}
+        <h2 className="text-body font-semibold">
+          Burned{isToday && day ? <span className="text-xs font-normal text-ink-muted"> · so far</span> : null}
         </h2>
-        <button onClick={onSync} disabled={syncing} className="text-xs text-brand disabled:text-muted">
+        <button onClick={onSync} disabled={syncing} className="text-xs text-accent disabled:text-ink-muted">
           {syncing ? 'Syncing…' : day ? `Garmin · ${ago(day.synced_at)} ↻` : 'Sync Garmin ↻'}
         </button>
       </div>
@@ -48,19 +48,19 @@ export function BurnedCard({ isToday, day, workouts, eatenKcal, syncing, syncErr
           <div className="tabular mt-2 grid grid-cols-3 gap-2 text-center">
             <div>
               <p className="text-lg font-semibold">{day.total_kcal != null ? fmt(day.total_kcal) : '–'}</p>
-              <p className="text-xs text-muted">total kcal</p>
+              <p className="text-xs text-ink-muted">total kcal</p>
             </div>
             <div>
               <p className="text-lg font-semibold">{day.active_kcal != null ? fmt(day.active_kcal) : '–'}</p>
-              <p className="text-xs text-muted">active</p>
+              <p className="text-xs text-ink-muted">active</p>
             </div>
             <div>
               <p className="text-lg font-semibold">{day.steps != null ? day.steps.toLocaleString('en-GB') : '–'}</p>
-              <p className="text-xs text-muted">steps</p>
+              <p className="text-xs text-ink-muted">steps</p>
             </div>
           </div>
           {day.total_kcal != null && (
-            <p className="tabular mt-2 text-center text-xs text-muted">
+            <p className="tabular mt-2 text-center text-xs text-ink-muted">
               Eaten {fmt(eatenKcal)} · burned {fmt(day.total_kcal)}
               {isToday ? ' so far' : ''} · {eatenKcal - day.total_kcal >= 0 ? '+' : '−'}
               {fmt(Math.abs(eatenKcal - day.total_kcal))} kcal
@@ -68,7 +68,7 @@ export function BurnedCard({ isToday, day, workouts, eatenKcal, syncing, syncErr
           )}
         </>
       ) : (
-        !syncing && !syncError && <p className="mt-1 text-xs text-muted">No Garmin data for this day.</p>
+        !syncing && !syncError && <p className="mt-1 text-xs text-ink-muted">No Garmin data for this day.</p>
       )}
       {workouts.length > 0 && (
         <ul className="mt-3 divide-y divide-line border-t border-line">
@@ -77,9 +77,9 @@ export function BurnedCard({ isToday, day, workouts, eatenKcal, syncing, syncErr
               <span className="min-w-0 truncate">
                 <span aria-hidden>{TYPE_ICON[w.activity_type ?? ''] ?? '⚡'} </span>
                 {w.name}
-                <span className="text-xs text-muted"> · {duration(w.duration_s)}</span>
+                <span className="text-xs text-ink-muted"> · {duration(w.duration_s)}</span>
               </span>
-              <span className="tabular shrink-0 pl-3 text-xs text-muted">{w.kcal != null ? `${fmt(w.kcal)} kcal` : ''}</span>
+              <span className="tabular shrink-0 pl-3 text-xs text-ink-muted">{w.kcal != null ? `${fmt(w.kcal)} kcal` : ''}</span>
             </li>
           ))}
         </ul>

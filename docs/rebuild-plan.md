@@ -146,6 +146,7 @@ nutrition-app/
 3. **Smart input (free version, done).** Barcode scan (camera, photo or typed number) and name search via Open Food Facts → you review → saved to `foods` with its barcode → logged at your portion. A re-scan finds your saved food without a network call. Label photos and links (`supabase/functions/extract-nutrition`) use the AI only when Open Food Facts can't answer: a photo's barcode is tried first, and links to OFF or to shop pages with a barcode are answered by OFF.
 4. **AI chat + Garmin (built 2026-12-12).** "Ask" sheet (`supabase/functions/ask`): the AI turns a message into intent + foods + grams as validated JSON; the app matches saved foods → Open Food Facts (branded products) → AI estimate (marked), computes macros, grams-for-a-goal and what's left, and logs only on tap. Garmin (`supabase/functions/garmin-sync`) uses Garmin's official **Personal API** (read-only, personal key → 24 h token): daily resting/active/total kcal, steps and workouts into `daily_activity` / `activities`, synced on app open (max every 15 min) or by tap. Burned is shown for information; the nutritionist's targets are not adjusted.
 5. *(merged into 4)*
+   - **Per-meal targets (2026-12-12):** optional `daily_target_meals` rows attached to each dated daily target (same append-only history). Today shows "x left / x over" and a bar per meal; Targets has a "Targets per meal" grid with "Use as daily" (sum of meals).
 6. **Trends.** Weekly/monthly charts.
 
 ## 7. Open questions

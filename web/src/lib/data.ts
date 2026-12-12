@@ -1,12 +1,19 @@
 import { supabase } from './supabase'
 import { scalePer100g } from './nutrition'
-import type { Activity, DailyActivity, DailyTarget, Extras100g, Food, FoodLog, Macros, Meal, Per100g } from './types'
+import type { Activity, DailyActivity, DailyTarget, MealTargets, Extras100g, Food, FoodLog, Macros, Meal, Per100g } from './types'
 
 const num = (v: unknown) => (v === null || v === undefined ? v : Number(v))
 
-function normalizeTarget(r: DailyTarget): DailyTarget {
-  return { ...r, kcal: Number(r.kcal), protein_g: Number(r.protein_g), carbs_g: Number(r.carbs_g), fat_g: Number(r.fat_g) }
+type TargetRow = DailyTarget & { daily_target_meals?: (Macros & { meal: Meal })[] }
+const macrosOf = (r: Macros): Macros => ({ kcal: Number(r.kcal), protein_g: Number(r.protein_g), carbs_g: Number(r.carbs_g), fat_g: Number(r.fat_g) })
+
+function normalizeTarget(r: TargetRow): DailyTarget {
+  const { daily_target_meals, ...rest } = r
+  const meals: MealTargets = {}
+  for (const m of daily_target_meals ?? []) meals[m.meal] = macrosOf(m)
+  return { ...rest, ...macrosOf(r), meals }
 }
+const TARGET_SELECT = '*, daily_target_meals(meal, kcal, protein_g, carbs_g, fat_g)'
 
 function normalizeFood(r: Food): Food {
   return {
@@ -40,31 +47,36 @@ function normalizeLog(r: FoodLog): FoodLog {
 export async function fetchTargetFor(date: string): Promise<DailyTarget | null> {
   const { data, error } = await supabase
     .from('daily_targets')
-    .select('*')
+    .select(TARGET_SELECT)
     .lte('effective_from', date)
     .order('effective_from', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
   if (error) throw error
-  return data ? normalizeTarget(data as DailyTarget) : null
+  return data ? normalizeTarget(data as TargetRow) : null
 }
 
 export async function fetchTargetHistory(): Promise<DailyTarget[]> {
   const { data, error } = await supabase
     .from('daily_targets')
-    .select('*')
+    .select(TARGET_SELECT)
     .order('effective_from', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(50)
   if (error) throw error
-  return (data as DailyTarget[]).map(normalizeTarget)
+  return (data as TargetRow[]).map(normalizeTarget)
 }
 
-/** Targets are append-only: saving always inserts a new dated row. */
-export async function insertTarget(effectiveFrom: string, t: Macros): Promise<void> {
-  const { error } = await supabase.from('daily_targets').insert({ effective_from: effectiveFrom, ...t })
+/** Targets are append-only: saving always inserts a new dated row (plus its per-meal rows, if any). */
+export async function insertTarget(effectiveFrom: string, t: Macros, meals: MealTargets = {}): Promise<void> {
+  const { data, error } = await supabase.from('daily_targets').insert({ effective_from: effectiveFrom, ...t }).select('id').single()
   if (error) throw error
+  const rows = Object.entries(meals).map(([meal, m]) => ({ target_id: data.id, meal, ...m }))
+  if (rows.length) {
+    const { error: e2 } = await supabase.from('daily_target_meals').insert(rows)
+    if (e2) throw e2
+  }
 }
 
 // ---------- foods ----------

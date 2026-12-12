@@ -33,7 +33,11 @@ export interface Per100g {
   fat_100g: number
 }
 
+/** Optional per-meal targets, versioned with their daily target. */
+export type MealTargets = Partial<Record<Meal, Macros>>
+
 export interface DailyTarget extends Macros {
+  meals?: MealTargets
   id: string
   user_id: string
   effective_from: string

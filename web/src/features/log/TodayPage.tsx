@@ -125,12 +125,23 @@ export function TodayPage({ onGoToTargets }: { onGoToTargets: () => void }) {
         {MEALS.map(meal => {
           const items = logs.filter(l => l.meal === meal)
           const total = sumMacros(items)
+          const mealTarget = target?.meals?.[meal]
+          const mealLeft = mealTarget ? mealTarget.kcal - total.kcal : null
           return (
             <section key={meal} className="rounded-2xl bg-surface">
               <div className="flex items-center justify-between px-4 pt-3 pb-2">
                 <div>
                   <h2 className="font-medium">{MEAL_LABELS[meal]}</h2>
-                  {items.length > 0 && <p className="tabular text-xs text-muted">{fmt(total.kcal)} kcal</p>}
+                  {mealTarget ? (
+                    <p className="tabular text-xs text-muted">
+                      {fmt(total.kcal)} / {fmt(mealTarget.kcal)} kcal ·{' '}
+                      <span className={mealLeft! < 0 ? 'text-over' : ''}>
+                        {mealLeft! < 0 ? `${fmt(-mealLeft!)} over` : `${fmt(mealLeft!)} left`}
+                      </span>
+                    </p>
+                  ) : (
+                    items.length > 0 && <p className="tabular text-xs text-muted">{fmt(total.kcal)} kcal</p>
+                  )}
                 </div>
                 <button
                   onClick={() => setSheet({ mode: 'add', meal })}
@@ -140,6 +151,14 @@ export function TodayPage({ onGoToTargets }: { onGoToTargets: () => void }) {
                   +
                 </button>
               </div>
+              {mealTarget && mealTarget.kcal > 0 && (
+                <div className="mx-4 mb-2 h-1 overflow-hidden rounded-full bg-line" aria-hidden>
+                  <div
+                    className={`h-full rounded-full ${total.kcal > mealTarget.kcal ? 'bg-over' : 'bg-brand'}`}
+                    style={{ width: `${Math.min(100, (total.kcal / mealTarget.kcal) * 100)}%` }}
+                  />
+                </div>
+              )}
               {items.length > 0 && (
                 <ul className="divide-y divide-line border-t border-line">
                   {items.map(l => (

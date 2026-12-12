@@ -153,7 +153,7 @@ export function LogSheet(props: Props) {
         <div className="space-y-2">
           {error && <p className="text-sm text-over">{error}</p>}
           <button form="log-form" disabled={!valid || busy} className="w-full rounded-xl bg-brand py-3 font-medium text-white disabled:opacity-50">
-            {busy ? 'Saving…' : preview ? `Log ${fmt(preview.kcal)} kcal` : 'Log'}
+            {busy ? 'Saving…' : editing ? 'Save changes' : preview ? `Log ${fmt(preview.kcal)} kcal` : 'Log'}
           </button>
           {editing &&
             (confirmDelete ? (

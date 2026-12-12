@@ -65,11 +65,13 @@ export function TodayPage({ onGoToTargets }: { onGoToTargets: () => void }) {
 
       <MacroRings eaten={eaten} target={target} />
 
-      {!loading && !target && (
+      {!loading && !target && (date >= todayISO() ? (
         <button onClick={onGoToTargets} className="w-full rounded-2xl border border-dashed border-line p-3 text-sm text-brand">
           Set your daily targets to see progress →
         </button>
-      )}
+      ) : (
+        <p className="text-center text-xs text-muted">No targets were set for this day.</p>
+      ))}
 
       <div className="space-y-3">
         {MEALS.map(meal => {

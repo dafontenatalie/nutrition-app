@@ -26,6 +26,7 @@ export function Ring({ value, target, color, size = 72, stroke = 7, children, la
     >
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-line)" strokeWidth={stroke} />
+        {dash > 0 && (
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -37,6 +38,7 @@ export function Ring({ value, target, color, size = 72, stroke = 7, children, la
           strokeDasharray={`${dash} ${c}`}
           style={{ transition: 'stroke-dasharray 400ms ease' }}
         />
+        )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{children}</div>
     </div>

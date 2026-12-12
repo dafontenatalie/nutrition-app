@@ -103,7 +103,10 @@ export async function fetchLogs(date: string): Promise<FoodLog[]> {
 
 /** Where a new food's values came from (phase 3: label photo or web page). */
 export interface FoodOrigin {
-  kind: 'manual' | 'label_photo' | 'url'
+  kind: 'manual' | 'label_photo' | 'url' | 'open_food_facts'
+  /** How the user found it; decides food_logs.source. */
+  via?: 'barcode' | 'search'
+  barcode?: string | null
   brand?: string | null
   sourceUrl?: string | null
   labelImagePath?: string | null
@@ -121,7 +124,11 @@ export interface LogInput {
   origin?: FoodOrigin
 }
 
-const LOG_SOURCE = { manual: 'manual', label_photo: 'photo', url: 'url' } as const
+function logSource(o: FoodOrigin) {
+  if (o.via === 'barcode') return 'barcode'
+  if (o.kind === 'open_food_facts') return 'food_db'
+  return ({ manual: 'manual', label_photo: 'photo', url: 'url' } as const)[o.kind]
+}
 const sameBrand = (a: string | null | undefined, b: string | null | undefined) => sameName(a ?? '', b ?? '')
 
 /**
@@ -133,11 +140,21 @@ export async function createLog(input: LogInput, library: Food[]): Promise<void>
   const name = input.name.trim()
   const origin = input.origin ?? { kind: 'manual' }
   const brand = origin.brand?.trim() || null
-  let food = input.food ?? library.find(f => sameName(f.name, name) && sameBrand(f.brand, brand)) ?? null
+  const barcode = origin.barcode?.trim() || null
+  let food =
+    input.food ??
+    (barcode ? library.find(f => f.barcode === barcode) : undefined) ??
+    library.find(f => sameName(f.name, name) && sameBrand(f.brand, brand)) ??
+    null
 
   if (food) {
-    if (!samePer100(food, input.per100)) {
-      const { error } = await supabase.from('foods').update(input.per100).eq('id', food.id)
+    const changes = {
+      ...(samePer100(food, input.per100) ? {} : input.per100),
+      // remember a newly scanned barcode on an existing food, so the next scan finds it offline
+      ...(barcode && !food.barcode ? { barcode } : {}),
+    }
+    if (Object.keys(changes).length > 0) {
+      const { error } = await supabase.from('foods').update(changes).eq('id', food.id)
       if (error) throw error
     }
   } else {
@@ -146,6 +163,7 @@ export async function createLog(input: LogInput, library: Food[]): Promise<void>
       .insert({
         name,
         brand,
+        barcode,
         ...input.per100,
         ...(origin.extras ?? {}),
         default_grams: input.grams,
@@ -168,7 +186,7 @@ export async function createLog(input: LogInput, library: Food[]): Promise<void>
     grams: input.grams,
     ...input.per100,
     ...macros,
-    source: LOG_SOURCE[origin.kind],
+    source: logSource(origin),
   })
   if (error) throw error
 }

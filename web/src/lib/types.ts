@@ -46,6 +46,7 @@ export interface Food extends Per100g {
   user_id: string
   name: string
   brand: string | null
+  barcode: string | null
   default_grams: number | null
   use_count: number
   last_used_at: string | null
@@ -60,7 +61,7 @@ export interface FoodLog extends Macros, Partial<Per100g> {
   food_id: string | null
   label: string
   grams: number | null
-  source: 'manual' | 'chat' | 'photo' | 'url' | 'import'
+  source: 'manual' | 'chat' | 'photo' | 'url' | 'import' | 'barcode' | 'food_db'
   note: string | null
   created_at: string
 }

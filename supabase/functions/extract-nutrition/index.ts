@@ -41,6 +41,7 @@ const SYSTEM = `You read nutrition information for a personal food-logging app u
 - Labels are often in Spanish or Catalan: valor energético (kJ / kcal), grasas, de las cuales saturadas, hidratos de carbono, de los cuales azúcares, fibra alimentaria, proteínas, sal.
 - Prefer the "por 100 g" / "por 100 ml" column (basis per_100g or per_100ml). Use the per-serving column (por ración / porción) only when no per-100 column exists, and then give serving_size_g if the serving weight is printed.
 - Recipe pages usually state nutrition per serving: use basis per_serving and give serving_size_g only if the page states the serving weight.
+- serving_size_g and serving_label describe a real portion (por ración / porción / 1 lata). Never fill them from the "por 100 g" column header: use null when no portion is stated.
 - Put the kcal figure in energy_kcal and the kJ figure in energy_kj, exactly as printed. Do not convert between them.
 - carbs_g is total carbohydrates, not sugars. fat_g is total fat, not saturates.
 - Use null for anything not shown or not readable. Set found to false if there is no nutrition information at all.
@@ -99,13 +100,14 @@ Deno.serve(async req => {
         if (product) return json({ source: 'open_food_facts', product, barcode: gtin })
       }
       // 3. Otherwise read the page with AI.
-      const { text, truncated: cut } = pageToText(page.html)
+      const maxChars = Number(Deno.env.get('AI_MAX_INPUT_CHARS')) || undefined
+      const { text, truncated: cut } = pageToText(page.html, maxChars)
       sourceUrl = page.finalUrl
       truncated = cut
       parts = [
         {
           type: 'text',
-          text: `Extract the nutrition information from this web page (${page.finalUrl}).${cut ? ' The page was long; this is its first part.' : ''}\n\n<page>\n${text}\n</page>`,
+          text: `Extract the nutrition information from this web page (${page.finalUrl}).${cut ? ' The page was long; these are the parts around nutrition words.' : ''}\n\n<page>\n${text}\n</page>`,
         },
       ]
     }

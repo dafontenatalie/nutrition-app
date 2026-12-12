@@ -2,7 +2,35 @@
 
 const MAX_BYTES = 3 * 1024 * 1024
 const MAX_REDIRECTS = 4
-export const MAX_TEXT_CHARS = 60_000
+/** Default cap on page text sent to the AI (~2.5k tokens): fits Groq's free-tier input limit. Override with AI_MAX_INPUT_CHARS. */
+export const MAX_TEXT_CHARS = 8_000
+
+const NUTRITION_WORDS =
+  /kcal|kj\b|calor[ií]as|energ[ée]tico|energ[ií]a|prote[ií]nas?|protein|hidratos|carbohidratos|carbohydrate|grasas?|\bfat\b|az[uú]cares|sugars?|fibra|fiber|fibre|\bsal\b|salt|nutrici|nutrition|por 100|per 100|raci[oó]n|serving/gi
+
+/** Keep the parts of a long text around nutrition words (±window chars), merged, up to max chars. */
+export function focusOnNutrition(text: string, max: number, window = 600): { text: string; truncated: boolean } {
+  if (text.length <= max) return { text, truncated: false }
+  const spans: [number, number][] = []
+  for (const m of text.matchAll(NUTRITION_WORDS)) {
+    const start = Math.max(0, m.index! - window)
+    const end = Math.min(text.length, m.index! + m[0].length + window)
+    const last = spans[spans.length - 1]
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else spans.push([start, end])
+  }
+  if (spans.length === 0) return { text: text.slice(0, max), truncated: true }
+  let out = ''
+  for (const [a, b] of spans) {
+    const piece = (out ? '\n…\n' : '') + text.slice(a, b)
+    if (out.length + piece.length > max) {
+      out += piece.slice(0, max - out.length)
+      break
+    }
+    out += piece
+  }
+  return { text: out, truncated: true }
+}
 
 export class UrlError extends Error {}
 
@@ -109,11 +137,15 @@ const decodeEntities = (s: string) =>
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
 
-/** JSON-LD blocks (where shops and recipe sites put nutrition), the title, and the visible text. */
-export function pageToText(html: string): { text: string; truncated: boolean } {
+/**
+ * Title, JSON-LD (where shops and recipe sites put nutrition) and visible text,
+ * reduced to the nutrition-relevant parts when the page is longer than `max` chars.
+ */
+export function pageToText(html: string, max = MAX_TEXT_CHARS): { text: string; truncated: boolean } {
   const jsonLd = [...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)]
     .map(m => m[1].trim())
-    .filter(Boolean)
+    .filter(b => b && /nutrition|Recipe|Product/i.test(b))
+    .map(b => (b.length > max / 3 ? focusOnNutrition(b, Math.floor(max / 3), 300).text : b))
   const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.trim() ?? '')
   const body = decodeEntities(
     html
@@ -126,13 +158,11 @@ export function pageToText(html: string): { text: string; truncated: boolean } {
     .replace(/\s*\n\s*/g, '\n')
     .trim()
 
-  const parts = [
-    title && `Title: ${title}`,
-    jsonLd.length > 0 && `Structured data (JSON-LD):\n${jsonLd.join('\n')}`,
-    `Page text:\n${body}`,
-  ].filter(Boolean)
-  const full = parts.join('\n\n')
-  return full.length > MAX_TEXT_CHARS
-    ? { text: full.slice(0, MAX_TEXT_CHARS), truncated: true }
-    : { text: full, truncated: false }
+  const head = [title && `Title: ${title}`, jsonLd.length > 0 && `Structured data (JSON-LD):\n${jsonLd.join('\n')}`]
+    .filter(Boolean)
+    .join('\n\n')
+  const room = Math.max(1000, max - head.length - 20)
+  const focused = focusOnNutrition(body, room)
+  const text = [head, `Page text:\n${focused.text}`].filter(Boolean).join('\n\n')
+  return { text: text.slice(0, max), truncated: focused.truncated || text.length > max }
 }

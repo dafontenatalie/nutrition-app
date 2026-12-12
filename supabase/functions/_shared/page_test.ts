@@ -26,8 +26,17 @@ Deno.test('extracts title, JSON-LD and visible text, drops scripts', () => {
   assertEquals(text.includes('tracking'), false)
 })
 
-Deno.test('flags truncation of very long pages', () => {
-  const { text, truncated } = pageToText(`<p>${'a'.repeat(MAX_TEXT_CHARS + 10)}</p>`)
+Deno.test('long pages are cut down to the parts around nutrition words', () => {
+  const filler = 'Historia del cultivo en la región. '.repeat(2000)
+  const html = `<p>${filler}</p><table><tr><td>Valor energético</td><td>364 kcal</td></tr><tr><td>Proteínas</td><td>19 g</td></tr></table><p>${filler}</p>`
+  const { text, truncated } = pageToText(html)
   assertEquals(truncated, true)
-  assertEquals(text.length, MAX_TEXT_CHARS)
+  assertEquals(text.length <= MAX_TEXT_CHARS, true)
+  assertEquals(text.includes('364 kcal'), true)
+  assertEquals(text.includes('Proteínas'), true)
+})
+
+Deno.test('cap is configurable', () => {
+  const { text } = pageToText(`<p>${'kcal '.repeat(5000)}</p>`, 3000)
+  assertEquals(text.length <= 3000, true)
 })

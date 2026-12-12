@@ -122,7 +122,8 @@ async function openAiCompatibleJson<T>(req: JsonRequest<T>, c: AiConfig): Promis
     ))
   }
   if (res.status === 401 || res.status === 403) throw new AiError('config', `AI provider rejected the API key (${res.status})`)
-  if (res.status === 429) throw new AiError('rate_limit', 'AI provider rate limit reached')
+  // 413 on Groq = request over the per-minute token allowance of the plan
+  if (res.status === 429 || res.status === 413) throw new AiError('rate_limit', `AI provider limit reached (${res.status})`)
   if (!res.ok) throw new AiError('upstream', `AI provider error ${res.status}: ${JSON.stringify(body).slice(0, 300)}`)
 
   const choice = body?.choices?.[0]

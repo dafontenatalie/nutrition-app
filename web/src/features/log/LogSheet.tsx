@@ -476,7 +476,7 @@ export function LogSheet(props: Props) {
               {ex.basis === 'per_100ml' && ' Values are per 100 ml, used as per 100 g.'}
               {ex.basis === 'per_serving' && ex.serving_size_g && ` Converted from per serving (${fmt(ex.serving_size_g)} g).`}
               {ex.energy_kcal == null && ex.energy_kj != null && ' Calories converted from kJ.'}
-              {imported.truncated && ' The page was long, so only its first part was read.'}
+              {imported.truncated && ' The page was long, so only the parts about nutrition were read.'}
             </p>
             {ex.notes && <p className="mt-1 italic">{ex.notes}</p>}
           </div>

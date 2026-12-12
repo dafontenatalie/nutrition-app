@@ -13,7 +13,7 @@ import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { fetchPage, pageToText, UrlError } from '../_shared/page.ts'
 
-const MODEL = Deno.env.get('ANTHROPIC_MODEL') ?? 'claude-opus-5-5'
+const MODEL = Deno.env.get('ANTHROPIC_MODEL') ?? 'claude-sonnet-5-5'
 
 const Extraction = z.object({
   found: z.boolean().describe('false if the source shows no nutrition information'),

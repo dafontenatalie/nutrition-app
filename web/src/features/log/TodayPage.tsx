@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useState } from 'react'
+import { errorMessage, fetchFoods, fetchLogs, fetchTargetFor } from '../../lib/data'
+import { addDays, formatDayTitle, todayISO } from '../../lib/dates'
+import { fmt, sumMacros } from '../../lib/nutrition'
+import { MEALS, MEAL_LABELS, type DailyTarget, type Food, type FoodLog, type Meal } from '../../lib/types'
+import { MacroRings } from './MacroRings'
+import { LogSheet } from './LogSheet'
+
+type SheetState = { mode: 'add'; meal: Meal } | { mode: 'edit'; log: FoodLog } | null
+
+export function TodayPage({ onGoToTargets }: { onGoToTargets: () => void }) {
+  const [date, setDate] = useState(todayISO())
+  const [logs, setLogs] = useState<FoodLog[]>([])
+  const [target, setTarget] = useState<DailyTarget | null>(null)
+  const [foods, setFoods] = useState<Food[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [sheet, setSheet] = useState<SheetState>(null)
+
+  const load = useCallback(async () => {
+    setError(null)
+    try {
+      const [l, t, f] = await Promise.all([fetchLogs(date), fetchTargetFor(date), fetchFoods()])
+      setLogs(l)
+      setTarget(t)
+      setFoods(f)
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [date])
+
+  useEffect(() => {
+    setLoading(true)
+    load()
+  }, [load])
+
+  const eaten = sumMacros(logs)
+  const isToday = date === todayISO()
+
+  return (
+    <div className="space-y-4">
+      <header className="flex items-center justify-between">
+        <button onClick={() => setDate(d => addDays(d, -1))} className="rounded-full px-3 py-2 text-xl text-muted" aria-label="Previous day">
+          ‹
+        </button>
+        <button onClick={() => setDate(todayISO())} className="text-center" disabled={isToday}>
+          <h1 className="text-xl font-semibold tracking-tight">{formatDayTitle(date)}</h1>
+          {!isToday && <span className="text-xs text-brand">Back to today</span>}
+        </button>
+        <button onClick={() => setDate(d => addDays(d, 1))} className="rounded-full px-3 py-2 text-xl text-muted" aria-label="Next day">
+          ›
+        </button>
+      </header>
+
+      {error && (
+        <div className="rounded-xl bg-over/10 p-3 text-sm text-over">
+          {error}{' '}
+          <button className="underline" onClick={load}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      <MacroRings eaten={eaten} target={target} />
+
+      {!loading && !target && (
+        <button onClick={onGoToTargets} className="w-full rounded-2xl border border-dashed border-line p-3 text-sm text-brand">
+          Set your daily targets to see progress →
+        </button>
+      )}
+
+      <div className="space-y-3">
+        {MEALS.map(meal => {
+          const items = logs.filter(l => l.meal === meal)
+          const total = sumMacros(items)
+          return (
+            <section key={meal} className="rounded-2xl bg-surface">
+              <div className="flex items-center justify-between px-4 pt-3 pb-2">
+                <div>
+                  <h2 className="font-medium">{MEAL_LABELS[meal]}</h2>
+                  {items.length > 0 && <p className="tabular text-xs text-muted">{fmt(total.kcal)} kcal</p>}
+                </div>
+                <button
+                  onClick={() => setSheet({ mode: 'add', meal })}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-brand/10 text-xl text-brand"
+                  aria-label={`Add food to ${MEAL_LABELS[meal]}`}
+                >
+                  +
+                </button>
+              </div>
+              {items.length > 0 && (
+                <ul className="divide-y divide-line border-t border-line">
+                  {items.map(l => (
+                    <li key={l.id}>
+                      <button onClick={() => setSheet({ mode: 'edit', log: l })} className="flex w-full items-center justify-between px-4 py-3 text-left">
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm">{l.label}</span>
+                          <span className="tabular block text-xs text-muted">
+                            {l.grams ? `${fmt(l.grams)} g · ` : ''}P {fmt(l.protein_g)} · C {fmt(l.carbs_g)} · F {fmt(l.fat_g)}
+                          </span>
+                        </span>
+                        <span className="tabular shrink-0 pl-3 text-sm">{fmt(l.kcal)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )
+        })}
+      </div>
+
+      {sheet && (
+        <LogSheet
+          {...(sheet.mode === 'add' ? { mode: 'add' as const, meal: sheet.meal, date } : { mode: 'edit' as const, log: sheet.log })}
+          foods={foods}
+          onClose={() => setSheet(null)}
+          onSaved={() => {
+            setSheet(null)
+            load()
+          }}
+        />
+      )}
+    </div>
+  )
+}

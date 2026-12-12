@@ -19,7 +19,8 @@ _Approved 2026-12-12 with scope changes (v2). Phase 1 in progress._
 | Recipes, planner, grocery list | **Dropped.** Not in the new schema, not migrated. |
 | Targets | Dated rows: saving inserts a new row, so past days keep their old targets |
 | Logged macros | Copied onto each log row at log time (editing a food never rewrites history) |
-| AI | Claude extracts and interprets; **code calculates**; nothing is logged without your confirmation. **On hold (2026-12-12): no paid API for now.** The Claude-based label/link reader is built but switched off (`VITE_ENABLE_AI_IMPORT`) |
+| AI | AI extracts and interprets; **code calculates**; nothing is logged without your confirmation. Provider is **swappable via env vars** (`AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, optional `AI_BASE_URL`): starts on **Groq free tier** with its vision model; OpenAI-compatible endpoints and Anthropic also supported (`supabase/functions/_shared/ai.ts`) |
+| Open Food Facts first | Product lookups (barcode, name search, OFF links, shop pages with a barcode in their data) go to Open Food Facts; AI is only called for label photos without a known barcode, other links, and chat |
 | Food data (free) | Barcode scan + name search via Open Food Facts (open data, ODbL), called from the browser; your own saved foods are always searched first |
 | Auth | Magic link, single user for now; every table has `user_id` + RLS for multi-user later |
 
@@ -133,8 +134,8 @@ nutrition-app/
 | Where | Variable | Phase |
 |---|---|---|
 | `web/.env.local` (public by design, protected by RLS) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | 1 |
-| Edge function secrets (only if AI is turned on) | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`) | 3–4 |
-| `web/.env.local` (optional) | `VITE_ENABLE_AI_IMPORT=true` shows the AI label/link reader | 3 |
+| Edge function secrets | `AI_PROVIDER` (default `groq`), `AI_MODEL` (default per provider), `AI_API_KEY`, optional `AI_BASE_URL` | 3–4 |
+| `web/.env.local` | `VITE_ENABLE_AI_IMPORT=true` shows label-photo / link buttons; `VITE_FUNCTIONS_URL` only for a locally running function | 3 |
 | Edge function secrets | `GARMIN_*` (names depend on the access route) | 5 |
 | Auto-provided in functions | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (scheduled Garmin job only) | 5 |
 | Local only, optional import | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (read-only use) | 2 |
@@ -143,8 +144,8 @@ nutrition-app/
 
 1. **Manual log + rings.** Supabase schema + RLS, magic-link login, Targets screen (dated rows), Today screen with kcal + macro rings and logs grouped by 6 meals, manual log (search your foods first, or enter a new one per 100 g + grams), edit/delete entries.
 2. **Optional history import.** A read-only script copying v1 unplanned meals + confirmed planned meals into `food_logs` (macros copied, source `import`). It's simple, so it's kept, but skip it if you don't want old data.
-3. **Smart input (free version, done).** Barcode scan (camera, photo or typed number) and name search via Open Food Facts → you review → saved to `foods` with its barcode → logged at your portion. A re-scan finds your saved food without a network call. The paid Claude label/link reader (`supabase/functions/extract-nutrition`) exists but is off.
-4. **AI chat.** Questions answered from your foods and remaining targets, with a one-tap "log this". **Needs the paid Claude API: decide later or replace with a free calculator** (e.g. "how much tofu for 30 g protein" is plain maths on your saved foods).
+3. **Smart input (free version, done).** Barcode scan (camera, photo or typed number) and name search via Open Food Facts → you review → saved to `foods` with its barcode → logged at your portion. A re-scan finds your saved food without a network call. Label photos and links (`supabase/functions/extract-nutrition`) use the AI only when Open Food Facts can't answer: a photo's barcode is tried first, and links to OFF or to shop pages with a barcode are answered by OFF.
+4. **AI chat.** Questions answered from your foods and remaining targets, with a one-tap "log this". Uses the same swappable provider (Groq free tier to start). Maths stays in code: the AI picks foods and amounts, code computes the macros.
 5. **Garmin.** kcal burned + activities per day. Day view shows eaten vs burned.
 6. **Trends.** Weekly/monthly charts.
 

@@ -3,6 +3,7 @@ import { Sheet } from '../../components/ui/Sheet'
 import { NumberField } from '../../components/ui/NumberField'
 import { createLog, deleteLog, errorMessage, sameName, updateLog, type FoodOrigin } from '../../lib/data'
 import { extractFromPhoto, extractFromUrl, resizeImage, uploadLabelPhoto } from '../../lib/extract'
+import { detectInImage } from '../../lib/barcode'
 import { lookupBarcode, offBrand, offName, offToExtraction, searchProducts, type OffProduct } from '../../lib/off'
 import { BarcodeScanner } from './BarcodeScanner'
 import { fmt, kcalFromMacros, kcalOf, parseNumber, per100FromExtraction, scalePer100g } from '../../lib/nutrition'
@@ -121,13 +122,24 @@ export function LogSheet(props: Props) {
   async function onPhoto(file: File | undefined) {
     if (!file) return
     setError(null)
-    setReadingText('Reading the nutrition info…')
+    setReadingText('Checking for a barcode…')
     setStep('reading')
     try {
+      // Open Food Facts first: if the photo shows a barcode we know, no AI call is needed.
+      const code = await detectInImage(file).catch(() => null)
+      if (code) {
+        const saved = props.foods.find(f => f.barcode === code)
+        if (saved) return pick(saved)
+        const product = await lookupBarcode(code).catch(() => null)
+        const ex = product ? offToExtraction(product) : null
+        if (ex?.found) return applyImport(ex, { kind: 'open_food_facts', via: 'barcode', barcode: code })
+      }
+      setReadingText('Reading the label…')
       const path = await uploadLabelPhoto(await resizeImage(file))
       const result = await extractFromPhoto(path)
+      if (result.source === 'open_food_facts') return applyImport(offToExtraction(result.product), { kind: 'open_food_facts', barcode: result.barcode })
       if (!result.extraction.found) throw new Error('No nutrition table found in that photo. Try a closer, straight-on shot.')
-      applyImport(result.extraction, { kind: 'label_photo', labelImagePath: path }, result.truncated)
+      applyImport(result.extraction, { kind: 'label_photo', labelImagePath: path, barcode: code }, result.truncated)
     } catch (e) {
       setError(errorMessage(e))
       setStep('search')
@@ -144,6 +156,11 @@ export function LogSheet(props: Props) {
     setStep('reading')
     try {
       const result = await extractFromUrl(link.trim())
+      if (result.source === 'open_food_facts') {
+        const saved = props.foods.find(f => f.barcode === result.barcode)
+        if (saved) return pick(saved)
+        return applyImport(offToExtraction(result.product), { kind: 'open_food_facts', barcode: result.barcode, sourceUrl: link.trim() })
+      }
       if (!result.extraction.found) throw new Error('No nutrition information found on that page.')
       applyImport(result.extraction, { kind: 'url', sourceUrl: result.sourceUrl ?? link.trim() }, result.truncated)
     } catch (e) {

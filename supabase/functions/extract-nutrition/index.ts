@@ -1,39 +1,40 @@
-// extract-nutrition: reads a nutrition label photo or a web page and returns the values it states.
-// Claude only extracts; all maths (kJ→kcal, per-serving→per-100 g, portions) happens in app code.
+// extract-nutrition: nutrition values from a label photo or a web page.
+// Links: Open Food Facts first (OFF URL or the product's barcode in the page); AI only if that fails.
+// Photos: the app already tried the barcode → OFF route before uploading, so this goes straight to AI.
+// The AI only reads; all maths (kJ→kcal, per serving→per 100 g, portions) happens in app code.
+// AI provider: AI_PROVIDER / AI_MODEL / AI_API_KEY (see ../_shared/ai.ts).
 //
 // POST { kind: "image", path: "<user_id>/<file>.jpg" }   (file in the private label-photos bucket)
 // POST { kind: "url",   url: "https://…" }
-// → 200 { extraction, sourceUrl?, truncated }
+// → 200 { source: "open_food_facts", product, barcode } | { source: "ai", extraction, sourceUrl?, truncated }
 
-import Anthropic from 'npm:@anthropic-ai/sdk@1.20.0'
-import { betaZodOutputFormat } from 'npm:@anthropic-ai/sdk@1.20.0/helpers/beta/zod'
 import { z } from 'npm:zod@4.6.7'
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
+import { AiError, generateJson, type AiPart } from '../_shared/ai.ts'
 import { corsHeaders, json } from '../_shared/cors.ts'
-import { fetchPage, pageToText, UrlError } from '../_shared/page.ts'
+import { barcodeFromOffUrl, gtinFromHtml, offProductWithNutrition } from '../_shared/off.ts'
+import { assertSafeUrl, fetchPage, pageToText, UrlError } from '../_shared/page.ts'
 
-const MODEL = Deno.env.get('ANTHROPIC_MODEL') ?? 'claude-sonnet-5-5'
-
-const Extraction = z.object({
+const n = () => z.number().nullable()
+export const Extraction = z.object({
   found: z.boolean().describe('false if the source shows no nutrition information'),
   name: z.string().nullable(),
   brand: z.string().nullable(),
   basis: z.enum(['per_100g', 'per_100ml', 'per_serving']),
-  serving_size_g: z.number().nullable().describe('weight of one serving in grams, only if stated'),
+  serving_size_g: n().describe('weight of one serving in grams, only if stated'),
   serving_label: z.string().nullable().describe('e.g. "1 lata", "1 ración (30 g)"'),
-  energy_kcal: z.number().nullable(),
-  energy_kj: z.number().nullable(),
-  protein_g: z.number().nullable(),
-  carbs_g: z.number().nullable().describe('total carbohydrates (hidratos de carbono), not sugars'),
-  fat_g: z.number().nullable().describe('total fat (grasas), not saturates'),
-  fiber_g: z.number().nullable(),
-  sugar_g: z.number().nullable(),
-  salt_g: z.number().nullable(),
+  energy_kcal: n(),
+  energy_kj: n(),
+  protein_g: n(),
+  carbs_g: n().describe('total carbohydrates (hidratos de carbono), not sugars'),
+  fat_g: n().describe('total fat (grasas), not saturates'),
+  fiber_g: n(),
+  sugar_g: n(),
+  salt_g: n(),
   confidence: z.enum(['high', 'medium', 'low']),
   notes: z.string().nullable().describe('one short sentence on anything to double-check, or null'),
 })
-export type Extraction = z.infer<typeof Extraction>
 
 const SYSTEM = `You read nutrition information for a personal food-logging app used in Barcelona. Extract exactly what the source states. Never estimate, calculate or invent numbers.
 
@@ -44,9 +45,8 @@ const SYSTEM = `You read nutrition information for a personal food-logging app u
 - carbs_g is total carbohydrates, not sugars. fat_g is total fat, not saturates.
 - Use null for anything not shown or not readable. Set found to false if there is no nutrition information at all.
 - name is the product or recipe name as printed (keep the original language); brand only if visible.
-- confidence is low when the photo is blurry, cropped or at an angle, or the columns are ambiguous.`
-
-const anthropic = new Anthropic() // reads ANTHROPIC_API_KEY
+- confidence is low when the photo is blurry, cropped or at an angle, or the columns are ambiguous.
+- notes: one short sentence on anything the user should double-check, or null.`
 
 const Body = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('image'), path: z.string().min(1).max(300) }),
@@ -71,7 +71,7 @@ Deno.serve(async req => {
   if (!parsedBody.success) return json({ error: 'Invalid request' }, 400)
   const body = parsedBody.data
 
-  let content: Anthropic.Beta.BetaContentBlockParam[]
+  let parts: AiPart[]
   let sourceUrl: string | undefined
   let truncated = false
 
@@ -80,17 +80,29 @@ Deno.serve(async req => {
       if (!body.path.startsWith(`${userId}/`) || body.path.includes('..')) return json({ error: 'Invalid photo path' }, 400)
       const { data: blob, error } = await supabase.storage.from('label-photos').download(body.path)
       if (error || !blob) return json({ error: 'Photo not found' }, 404)
-      const mediaType = (['image/jpeg', 'image/png', 'image/webp'] as const).find(t => t === blob.type) ?? 'image/jpeg'
-      content = [
-        { type: 'image', source: { type: 'base64', media_type: mediaType, data: encodeBase64(await blob.arrayBuffer()) } },
+      parts = [
+        { type: 'image', mediaType: blob.type || 'image/jpeg', base64: encodeBase64(await blob.arrayBuffer()) },
         { type: 'text', text: 'Extract the nutrition information from this label photo.' },
       ]
     } else {
+      // 1. An Open Food Facts product link: no page fetch, no AI.
+      const offCode = barcodeFromOffUrl(assertSafeUrl(body.url))
+      if (offCode) {
+        const product = await offProductWithNutrition(offCode)
+        if (product) return json({ source: 'open_food_facts', product, barcode: offCode })
+      }
       const page = await fetchPage(body.url)
+      // 2. A shop page with the product's barcode (schema.org gtin): try Open Food Facts first.
+      const gtin = gtinFromHtml(page.html)
+      if (gtin) {
+        const product = await offProductWithNutrition(gtin)
+        if (product) return json({ source: 'open_food_facts', product, barcode: gtin })
+      }
+      // 3. Otherwise read the page with AI.
       const { text, truncated: cut } = pageToText(page.html)
       sourceUrl = page.finalUrl
       truncated = cut
-      content = [
+      parts = [
         {
           type: 'text',
           text: `Extract the nutrition information from this web page (${page.finalUrl}).${cut ? ' The page was long; this is its first part.' : ''}\n\n<page>\n${text}\n</page>`,
@@ -105,30 +117,20 @@ Deno.serve(async req => {
   }
 
   try {
-    const response = await anthropic.beta.messages.parse({
-      model: MODEL,
-      max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'medium', format: betaZodOutputFormat(Extraction) },
-      system: SYSTEM,
-      messages: [{ role: 'user', content }],
-    })
-    if (response.stop_reason === 'refusal') return json({ error: 'Could not read nutrition information from that source.' }, 422)
-    if (response.stop_reason === 'max_tokens' || !response.parsed_output) {
-      console.error('no parsed output', response.stop_reason)
-      return json({ error: 'Could not read nutrition information from that source.' }, 502)
-    }
-    return json({ extraction: response.parsed_output, sourceUrl, truncated })
+    const extraction = await generateJson({ name: 'nutrition_facts', system: SYSTEM, parts, schema: Extraction })
+    return json({ source: 'ai', extraction, sourceUrl, truncated })
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) {
-      console.error('Anthropic auth failed: check the ANTHROPIC_API_KEY secret')
-      return json({ error: 'AI is not configured yet.' }, 500)
-    }
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'Too many requests, try again in a minute.' }, 429)
-    if (e instanceof Anthropic.APIError) {
-      console.error('Anthropic API error', e.status, e.message)
-      return json({ error: 'The AI service had a problem. Try again.' }, 502)
+    if (e instanceof AiError) {
+      console.error('AI error', e.kind, e.message)
+      const map = {
+        config: [500, 'AI is not configured yet.'],
+        rate_limit: [429, 'The AI’s free quota is used up for now. Try again in a minute, or enter the values by hand.'],
+        refused: [422, 'Could not read nutrition information from that source.'],
+        invalid_output: [502, 'Could not read nutrition information from that source.'],
+        upstream: [502, 'The AI service had a problem. Try again.'],
+      } as const
+      const [status, message] = map[e.kind]
+      return json({ error: message }, status)
     }
     console.error('unexpected', e)
     return json({ error: 'Something went wrong.' }, 500)

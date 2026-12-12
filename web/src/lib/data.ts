@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import { scalePer100g } from './nutrition'
+import { scalePer100g, sumMacros } from './nutrition'
 import type { Activity, DailyActivity, DailyTarget, MealTargets, Extras100g, Food, FoodLog, Macros, Meal, Per100g } from './types'
 
 const num = (v: unknown) => (v === null || v === undefined ? v : Number(v))
@@ -217,6 +217,35 @@ export async function updateLog(id: string, input: Omit<LogInput, 'food' | 'date
 export async function deleteLog(id: string): Promise<void> {
   const { error } = await supabase.from('food_logs').delete().eq('id', id)
   if (error) throw error
+}
+
+// ---------- week ----------
+
+export interface DayTotal {
+  date: string
+  eaten: Macros
+  /** Target in force that day (newest effective_from <= date), or null. */
+  target: Macros | null
+}
+
+/** Eaten totals and targets for each date (summed here from the logs; read-only). */
+export async function fetchDayTotals(dates: string[]): Promise<DayTotal[]> {
+  const from = dates[0]
+  const to = dates[dates.length - 1]
+  const [logs, targets] = await Promise.all([
+    supabase.from('food_logs').select('log_date, kcal, protein_g, carbs_g, fat_g').gte('log_date', from).lte('log_date', to),
+    fetchTargetHistory(),
+  ])
+  if (logs.error) throw logs.error
+  const rows = (logs.data ?? []) as (Macros & { log_date: string })[]
+  return dates.map(date => {
+    const t = targets.find(x => x.effective_from <= date)
+    return {
+      date,
+      eaten: sumMacros(rows.filter(r => r.log_date === date).map(macrosOf)),
+      target: t ? macrosOf(t) : null,
+    }
+  })
 }
 
 // ---------- profile ----------

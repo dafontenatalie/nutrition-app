@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import { scalePer100g } from './nutrition'
-import type { DailyTarget, Extras100g, Food, FoodLog, Macros, Meal, Per100g } from './types'
+import type { Activity, DailyActivity, DailyTarget, Extras100g, Food, FoodLog, Macros, Meal, Per100g } from './types'
 
 const num = (v: unknown) => (v === null || v === undefined ? v : Number(v))
 
@@ -103,9 +103,9 @@ export async function fetchLogs(date: string): Promise<FoodLog[]> {
 
 /** Where a new food's values came from (phase 3: label photo or web page). */
 export interface FoodOrigin {
-  kind: 'manual' | 'label_photo' | 'url' | 'open_food_facts'
+  kind: 'manual' | 'label_photo' | 'url' | 'open_food_facts' | 'ai_estimate'
   /** How the user found it; decides food_logs.source. */
-  via?: 'barcode' | 'search'
+  via?: 'barcode' | 'search' | 'chat'
   barcode?: string | null
   brand?: string | null
   sourceUrl?: string | null
@@ -125,9 +125,10 @@ export interface LogInput {
 }
 
 function logSource(o: FoodOrigin) {
+  if (o.via === 'chat') return 'chat'
   if (o.via === 'barcode') return 'barcode'
   if (o.kind === 'open_food_facts') return 'food_db'
-  return ({ manual: 'manual', label_photo: 'photo', url: 'url' } as const)[o.kind]
+  return ({ manual: 'manual', label_photo: 'photo', url: 'url', ai_estimate: 'chat' } as const)[o.kind]
 }
 const sameBrand = (a: string | null | undefined, b: string | null | undefined) => sameName(a ?? '', b ?? '')
 
@@ -204,6 +205,18 @@ export async function updateLog(id: string, input: Omit<LogInput, 'food' | 'date
 export async function deleteLog(id: string): Promise<void> {
   const { error } = await supabase.from('food_logs').delete().eq('id', id)
   if (error) throw error
+}
+
+// ---------- activity (Garmin) ----------
+
+export async function fetchActivity(date: string): Promise<{ day: DailyActivity | null; workouts: Activity[] }> {
+  const [day, workouts] = await Promise.all([
+    supabase.from('daily_activity').select('*').eq('activity_date', date).maybeSingle(),
+    supabase.from('activities').select('*').eq('activity_date', date).order('started_at'),
+  ])
+  if (day.error) throw day.error
+  if (workouts.error) throw workouts.error
+  return { day: (day.data as DailyActivity | null) ?? null, workouts: (workouts.data as Activity[]) ?? [] }
 }
 
 export function errorMessage(e: unknown): string {

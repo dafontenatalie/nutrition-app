@@ -91,3 +91,59 @@ export interface Extras100g {
   sugar_100g: number | null
   salt_100g: number | null
 }
+
+/** Garmin daily totals (phase 4). Today's row is partial until the day ends. */
+export interface DailyActivity {
+  activity_date: string
+  resting_kcal: number | null
+  active_kcal: number | null
+  total_kcal: number | null
+  steps: number | null
+  intensity_minutes_moderate: number | null
+  intensity_minutes_vigorous: number | null
+  synced_at: string
+}
+
+/** A Garmin workout. */
+export interface Activity {
+  id: string
+  external_id: string
+  activity_date: string
+  started_at: string | null
+  name: string
+  activity_type: string | null
+  duration_s: number | null
+  kcal: number | null
+}
+
+export type Nutrient = 'kcal' | 'protein' | 'carbs' | 'fat'
+
+export interface Estimate100 {
+  kcal: number
+  protein_g: number
+  carbs_g: number
+  fat_g: number
+}
+
+/** What the ask function understood (the AI interprets; the app calculates). */
+export interface AskResult {
+  intent: 'log' | 'amount_for_goal' | 'remaining' | 'other'
+  meal: Meal | null
+  items: {
+    name: string
+    brand: string | null
+    saved_food: string | null
+    grams: number | null
+    grams_estimated: boolean
+    amount_text: string | null
+    estimate_per_100g: Estimate100 | null
+  }[]
+  goal: {
+    food_name: string
+    saved_food: string | null
+    nutrient: Nutrient
+    amount: number
+    estimate_per_100g: Estimate100 | null
+  } | null
+  reply: string | null
+}

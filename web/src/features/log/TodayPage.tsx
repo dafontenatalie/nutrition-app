@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
-import { errorMessage, fetchFoods, fetchLogs, fetchTargetFor } from '../../lib/data'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorMessage, fetchActivity, fetchFoods, fetchLogs, fetchTargetFor } from '../../lib/data'
+import { syncGarmin, shouldAutoSync } from '../../lib/garmin'
 import { addDays, formatDayTitle, todayISO } from '../../lib/dates'
 import { fmt, sumMacros } from '../../lib/nutrition'
-import { MEALS, MEAL_LABELS, type DailyTarget, type Food, type FoodLog, type Meal } from '../../lib/types'
+import { MEALS, MEAL_LABELS, type Activity, type DailyActivity, type DailyTarget, type Food, type FoodLog, type Meal } from '../../lib/types'
+import { BurnedCard } from '../activity/BurnedCard'
+import { AskSheet } from '../ask/AskSheet'
 import { MacroRings } from './MacroRings'
 import { LogSheet } from './LogSheet'
 
@@ -16,14 +19,20 @@ export function TodayPage({ onGoToTargets }: { onGoToTargets: () => void }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [sheet, setSheet] = useState<SheetState>(null)
+  const [asking, setAsking] = useState(false)
+  const [activity, setActivity] = useState<{ day: DailyActivity | null; workouts: Activity[] }>({ day: null, workouts: [] })
+  const [garmin, setGarmin] = useState<{ enabled: boolean; syncing: boolean; error: string | null }>({ enabled: true, syncing: false, error: null })
 
   const load = useCallback(async () => {
     setError(null)
     try {
-      const [l, t, f] = await Promise.all([fetchLogs(date), fetchTargetFor(date), fetchFoods()])
+      const [l, t, f, a] = await Promise.all([fetchLogs(date), fetchTargetFor(date), fetchFoods(),
+        // Garmin data is optional: never let it block the food log
+        fetchActivity(date).catch(() => ({ day: null, workouts: [] }))])
       setLogs(l)
       setTarget(t)
       setFoods(f)
+      setActivity(a)
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -35,6 +44,26 @@ export function TodayPage({ onGoToTargets }: { onGoToTargets: () => void }) {
     setLoading(true)
     load()
   }, [load])
+
+  const sync = useCallback(async () => {
+    setGarmin(g => ({ ...g, syncing: true, error: null }))
+    const r = await syncGarmin()
+    if (r.ok) {
+      setGarmin({ enabled: true, syncing: false, error: null })
+      setActivity(await fetchActivity(date).catch(() => activity))
+    } else {
+      setGarmin({ enabled: !r.notConfigured, syncing: false, error: r.notConfigured ? null : r.error })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date])
+
+  // Sync Garmin once when the app opens (and at most every 15 min).
+  const autoSynced = useRef(false)
+  useEffect(() => {
+    if (autoSynced.current || !shouldAutoSync()) return
+    autoSynced.current = true
+    sync()
+  }, [sync])
 
   const eaten = sumMacros(logs)
   const isToday = date === todayISO()
@@ -72,6 +101,25 @@ export function TodayPage({ onGoToTargets }: { onGoToTargets: () => void }) {
       ) : (
         <p className="text-center text-xs text-muted">No targets were set for this day.</p>
       ))}
+
+      <button
+        onClick={() => setAsking(true)}
+        className="flex w-full items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-left text-sm text-muted"
+      >
+        <span aria-hidden className="text-brand">✦</span> Ask or log: “150 g salmón para cenar”
+      </button>
+
+      {garmin.enabled && (activity.day || activity.workouts.length > 0 || garmin.syncing || garmin.error || isToday) && (
+        <BurnedCard
+          isToday={isToday}
+          day={activity.day}
+          workouts={activity.workouts}
+          eatenKcal={eaten.kcal}
+          syncing={garmin.syncing}
+          syncError={garmin.error}
+          onSync={sync}
+        />
+      )}
 
       <div className="space-y-3">
         {MEALS.map(meal => {
@@ -113,6 +161,22 @@ export function TodayPage({ onGoToTargets }: { onGoToTargets: () => void }) {
           )
         })}
       </div>
+
+      {asking && (
+        <AskSheet
+          date={date}
+          isToday={isToday}
+          foods={foods}
+          target={target}
+          eaten={eaten}
+          burned={activity.day}
+          onClose={() => setAsking(false)}
+          onLogged={() => {
+            setAsking(false)
+            load()
+          }}
+        />
+      )}
 
       {sheet && (
         <LogSheet

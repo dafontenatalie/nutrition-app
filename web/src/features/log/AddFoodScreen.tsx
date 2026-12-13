@@ -40,6 +40,23 @@ const Icon = {
       <circle cx="12" cy="13" r="3.5" />
     </svg>
   ),
+  barcode: (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16" />
+      <path d="M8 9v6M11 9v6M14 9v6M17 9v6" strokeWidth="1.5" />
+    </svg>
+  ),
+  label: (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 3.5h10A1.5 1.5 0 0 1 18.5 5v14A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z" />
+      <path d="M8.5 8h7M8.5 11.5h7M8.5 15h4" />
+    </svg>
+  ),
+  stop: (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="currentColor">
+      <rect x="6" y="6" width="12" height="12" rx="2.5" />
+    </svg>
+  ),
   mic: (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
       <rect x="9" y="3.5" width="6" height="11" rx="3" />
@@ -71,8 +88,6 @@ interface Props {
   onNewFood: () => void
   /** Present only when label reading is enabled. */
   onLabelPhoto?: () => void
-  /** "From a link": hands over to Chat. */
-  onLink?: () => void
   error: string | null
   onClose: () => void
 }
@@ -92,6 +107,8 @@ export function AddFoodScreen(p: Props) {
   const [logging, setLogging] = useState<string | null>(null)
   const rec = useRef<Recognition | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const cameraBtn = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     fetchTargetFor(p.date).then(setTarget).catch(() => setTarget(null))
@@ -116,6 +133,17 @@ export function AddFoodScreen(p: Props) {
       document.body.style.overflow = prev
     }
   }, [picker, photoMenu, p])
+
+  // Tapping anywhere outside the photo menu (and its button) closes it.
+  useEffect(() => {
+    if (!photoMenu) return
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!menuRef.current?.contains(t) && !cameraBtn.current?.contains(t)) setPhotoMenu(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [photoMenu])
 
   useEffect(() => () => rec.current?.stop(), [])
 
@@ -199,7 +227,8 @@ export function AddFoodScreen(p: Props) {
                       <p className="mt-2 text-label text-ink-muted">
                         {budget >= 40 ? 'Add a food to your library to start.' : `${mealName} is already at its target.`}
                       </p>
-                      <button onClick={p.onNewFood} className="mt-5 h-[37px] w-full rounded-full bg-lavender text-label text-ink">
+                      <button onClick={p.onNewFood} className="mt-5 flex h-[37px] w-full items-center justify-center gap-1.5 rounded-full bg-lavender text-label text-ink">
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
                         Add meal
                       </button>
                     </div>
@@ -265,18 +294,13 @@ export function AddFoodScreen(p: Props) {
         {/* composer */}
         <form onSubmit={submit} className="relative shrink-0 px-6 pb-safe">
           {photoMenu && (
-            <div role="menu" className="absolute bottom-full left-6 mb-2 w-52 overflow-hidden rounded-tile bg-ink py-1 text-white shadow-[0_8px_24px_rgba(8,31,37,0.22)]">
-              <button role="menuitem" type="button" onClick={() => { setPhotoMenu(false); p.onScanBarcode() }} className="block w-full px-4 py-2.5 text-left text-label">
-                Scan barcode
+            <div ref={menuRef} role="menu" className="absolute bottom-full left-6 mb-2 w-60 overflow-hidden rounded-tile bg-ink py-1 text-white shadow-[0_8px_24px_rgba(8,31,37,0.22)]">
+              <button role="menuitem" type="button" onClick={() => { setPhotoMenu(false); p.onScanBarcode() }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-label">
+                {Icon.barcode} Scan barcode
               </button>
               {p.onLabelPhoto && (
-                <button role="menuitem" type="button" onClick={() => { setPhotoMenu(false); p.onLabelPhoto!() }} className="block w-full px-4 py-2.5 text-left text-label">
-                  Photo of the label
-                </button>
-              )}
-              {p.onLink && (
-                <button role="menuitem" type="button" onClick={() => { setPhotoMenu(false); p.onLink!() }} className="block w-full px-4 py-2.5 text-left text-label">
-                  From a link
+                <button role="menuitem" type="button" onClick={() => { setPhotoMenu(false); p.onLabelPhoto!() }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-label">
+                  {Icon.label} Photo of the label
                 </button>
               )}
             </div>
@@ -296,10 +320,11 @@ export function AddFoodScreen(p: Props) {
             />
             <div className="mt-3 flex items-center gap-2">
               <button
+                ref={cameraBtn}
                 type="button"
-                onClick={() => (label || p.onLink ? setPhotoMenu(o => !o) : p.onScanBarcode())}
+                onClick={() => (label ? setPhotoMenu(o => !o) : p.onScanBarcode())}
                 aria-label={label ? 'Scan barcode or label' : 'Scan barcode'}
-                aria-expanded={label || p.onLink ? photoMenu : undefined}
+                aria-expanded={label ? photoMenu : undefined}
                 className={`${square} border border-white/80 bg-white/40 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]`}
               >
                 {Icon.camera}
@@ -311,9 +336,9 @@ export function AddFoodScreen(p: Props) {
                   onClick={voice}
                   aria-label={listening ? 'Stop listening' : 'Say what you ate'}
                   aria-pressed={listening}
-                  className={`${square} border border-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] ${listening ? 'bg-accent-on-dark text-ink' : 'bg-white/40 text-ink'}`}
+                  className={`${square} ${listening ? 'border border-status-off bg-status-off text-white' : 'border border-white/80 bg-white/40 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]'}`}
                 >
-                  {Icon.mic}
+                  {listening ? Icon.stop : Icon.mic}
                 </button>
               )}
               <button type="submit" disabled={!typing} aria-label="Find it" className={`${square} bg-ink text-white disabled:opacity-40`}>
@@ -350,8 +375,12 @@ function MealPicker({ meal, target, onPick, onClose }: { meal: Meal; target: Dai
                     <span className="text-body font-semibold text-ink">{MEAL_LABELS[m]}</span>
                     {kcal != null && <span className="tabular text-label text-ink-muted">{int(kcal)} kcal</span>}
                   </span>
-                  <span className="flex size-6 items-center justify-center rounded-full border border-accent-on-dark">
-                    {m === meal && <span className="size-4 rounded-full bg-ink" />}
+                  <span aria-hidden className="flex size-6 items-center justify-center rounded-full border border-accent-on-dark">
+                    <span
+                      className={`size-4 rounded-full bg-ink transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${
+                        m === meal ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+                      }`}
+                    />
                   </span>
                 </button>
               </li>

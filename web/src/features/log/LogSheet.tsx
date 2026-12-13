@@ -1,28 +1,56 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Sheet } from '../../components/ui/Sheet'
 import { NumberField } from '../../components/ui/NumberField'
 import { createLog, deleteLog, errorMessage, sameName, updateLog, type FoodOrigin } from '../../lib/data'
-import { extractFromPhoto, resizeImage, uploadLabelPhoto } from '../../lib/extract'
+import { extractFromPhoto, extractFromUrl, resizeImage, uploadLabelPhoto } from '../../lib/extract'
 import { detectInImage } from '../../lib/barcode'
 import { lookupBarcode, offBrand, offName, offToExtraction, searchProducts, type OffProduct } from '../../lib/off'
 import { BarcodeScanner } from './BarcodeScanner'
 import { LabelCamera } from './LabelCamera'
 import { AddFoodScreen } from './AddFoodScreen'
+import { searchGeneric, type GenericFood } from '../../lib/generic'
 import type { FoodPick } from '../../lib/headline'
 import { fmt, kcalFromMacros, kcalOf, parseNumber, per100FromExtraction, scalePer100g } from '../../lib/nutrition'
 import { MEALS, MEAL_LABELS, type Extraction, type Food, type FoodLog, type Meal, type Per100g } from '../../lib/types'
 
 type Props =
-  | { mode: 'add'; date: string; meal: Meal; foods: Food[]; onClose: () => void; onSaved: () => void; /** Open straight on this food's form (e.g. the Today suggestion). */ food?: Food; /** Opens Chat ("From a link" in the photo menu). */ onChat?: () => void }
+  | { mode: 'add'; date: string; meal: Meal; foods: Food[]; onClose: () => void; onSaved: () => void; /** Open straight on this food's form (e.g. the Today suggestion). */ food?: Food }
   | { mode: 'edit'; log: FoodLog; foods: Food[]; onClose: () => void; onSaved: () => void }
 
 type Step = 'search' | 'scan' | 'label' | 'reading' | 'form'
 
-/** Label-photo reading uses the paid Claude API, so it is off unless explicitly enabled. */
+/** Label-photo and link reading use the paid Claude API, so they are off unless explicitly enabled. */
 const AI_IMPORT = import.meta.env.VITE_ENABLE_AI_IMPORT === 'true'
 
 /** Accent- and case-insensitive, so "salmon" finds "Salmón". */
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+
+/** A pasted product/recipe page: starts with http(s):// or www. and has no spaces. */
+const asUrl = (q: string): string | null => {
+  const t = q.trim()
+  if (/^https?:\/\/\S+$/i.test(t)) return t
+  return /^www\.\S+\.\S+$/i.test(t) ? `https://${t}` : null
+}
+
+/** Closest names first (exact, starts with, contains), then Open Food Facts' own order; at most 10. */
+function rankHits(products: OffProduct[], query: string): OffProduct[] {
+  const q = norm(query)
+  const score = (p: OffProduct) => {
+    const n = norm(offName(p))
+    return n === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : 3
+  }
+  const seen = new Set<string>()
+  return products
+    .map((p, i) => ({ p, i, s: score(p) }))
+    .sort((a, b) => a.s - b.s || a.i - b.i)
+    .map(x => x.p)
+    .filter(p => {
+      // the same product is often listed several times: keep one per name + brand + calories
+      const key = `${norm(offName(p))}|${norm(offBrand(p) ?? '')}|${Math.round(per100FromExtraction(offToExtraction(p)).per100?.kcal_100g ?? -1)}`
+      return seen.has(key) ? false : (seen.add(key), true)
+    })
+    .slice(0, 10)
+}
 
 const str = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n))
 
@@ -55,6 +83,52 @@ export function LogSheet(props: Props) {
   const [readingText, setReadingText] = useState('Reading the nutrition info…')
   const [offResults, setOffResults] = useState<{ query: string; products: OffProduct[] } | null>(null)
   const [offLoading, setOffLoading] = useState(false)
+  const [generic, setGeneric] = useState<{ query: string; items: GenericFood[] } | null>(null)
+  const [genericError, setGenericError] = useState<{ query: string; message: string } | null>(null)
+  const [prefilled, setPrefilled] = useState(false)
+  const [offFailed, setOffFailed] = useState<{ query: string; message: string } | null>(null)
+
+  // Search Open Food Facts automatically while typing (debounced, cached, never for pasted links).
+  const searchCache = useRef(new Map<string, OffProduct[]>())
+  const genericCache = useRef(new Map<string, GenericFood[]>())
+  useEffect(() => {
+    const q = query.trim()
+    if (step !== 'search' || q.length < 3 || asUrl(q)) return
+    const cached = searchCache.current.get(q)
+    const cachedGeneric = genericCache.current.get(q)
+    if (cachedGeneric) setGeneric({ query: q, items: cachedGeneric })
+    if (cached) setOffResults({ query: q, products: cached })
+    if (cached && cachedGeneric) return
+    let cancelled = false
+    // Plain foods (USDA, fast) don't wait for Open Food Facts (slow); a failure here is silent.
+    if (!cachedGeneric) {
+      searchGeneric(q)
+        .then(items => {
+          genericCache.current.set(q, items)
+          if (!cancelled) setGeneric({ query: q, items })
+        })
+        .catch(e => !cancelled && setGenericError({ query: q, message: errorMessage(e) }))
+    }
+    if (cached) return
+    const t = window.setTimeout(async () => {
+      setOffLoading(true)
+      setOffFailed(null)
+      try {
+        // Open Food Facts is a free public service and is sometimes slow: try twice before giving up.
+        const products = rankHits(await searchProducts(q).catch(() => searchProducts(q)), q)
+        searchCache.current.set(q, products)
+        if (!cancelled) setOffResults({ query: q, products })
+      } catch (e) {
+        if (!cancelled) setOffFailed({ query: q, message: errorMessage(e) })
+      } finally {
+        if (!cancelled) setOffLoading(false)
+      }
+    }, 600)
+    return () => {
+      cancelled = true
+      window.clearTimeout(t)
+    }
+  }, [query, step])
 
   const results = useMemo(() => {
     const q = norm(query)
@@ -63,6 +137,7 @@ export function LogSheet(props: Props) {
   }, [query, props.foods])
 
   function pick(f: Food) {
+    setPrefilled(false)
     setPicked(f)
     setImported(null)
     setNotice(null)
@@ -83,7 +158,18 @@ export function LogSheet(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** A plain food from the USDA list: fill in the per-100 g values; you only add how much you ate. */
+  function pickGeneric(g: GenericFood) {
+    setPicked(null)
+    setImported(null)
+    setPrefilled(true)
+    setNotice('Typical values from the USDA food database. Check them, then enter how much you ate.')
+    setForm({ name: g.name, kcal: str(g.kcal_100g), protein: str(g.protein_100g), carbs: str(g.carbs_100g), fat: str(g.fat_100g), grams: '' })
+    setStep('form')
+  }
+
   function startNew() {
+    setPrefilled(false)
     setPicked(null)
     setImported(null)
     setNotice(null)
@@ -153,6 +239,26 @@ export function LogSheet(props: Props) {
     }
   }
 
+  /** A link typed or pasted into the composer: read its nutrition info (the values are checked before saving). */
+  async function readLink(url: string) {
+    setError(null)
+    setReadingText('Reading the nutrition info…')
+    setStep('reading')
+    try {
+      const result = await extractFromUrl(url)
+      if (result.source === 'open_food_facts') {
+        const saved = props.foods.find(f => f.barcode === result.barcode)
+        if (saved) return pick(saved)
+        return applyImport(offToExtraction(result.product), { kind: 'open_food_facts', barcode: result.barcode, sourceUrl: url })
+      }
+      if (!result.extraction.found) throw new Error('No nutrition information found on that page.')
+      applyImport(result.extraction, { kind: 'url', sourceUrl: result.sourceUrl ?? url }, result.truncated)
+    } catch (e) {
+      setError(errorMessage(e))
+      setStep('search')
+    }
+  }
+
   /** Barcode: your saved foods first (no network), then Open Food Facts, else enter it by hand. */
   async function onBarcode(code: string) {
     setError(null)
@@ -187,11 +293,14 @@ export function LogSheet(props: Props) {
     const q = query.trim()
     if (q.length < 2) return
     setError(null)
+    setOffFailed(null)
     setOffLoading(true)
     try {
-      setOffResults({ query: q, products: await searchProducts(q) })
+      const products = rankHits(await searchProducts(q), q)
+      searchCache.current.set(q, products)
+      setOffResults({ query: q, products })
     } catch (e) {
-      setError(errorMessage(e))
+      setOffFailed({ query: q, message: errorMessage(e) })
     } finally {
       setOffLoading(false)
     }
@@ -296,6 +405,8 @@ export function LogSheet(props: Props) {
 
   /** Send in the composer: an exact saved match opens it; otherwise look it up in Open Food Facts. */
   function onSubmitText() {
+    const url = AI_IMPORT ? asUrl(query) : null
+    if (url) return readLink(url)
     const q = norm(query)
     const exact = props.foods.find(f => norm(f.name) === q)
     if (exact) return pick(exact)
@@ -305,7 +416,17 @@ export function LogSheet(props: Props) {
 
   if (step === 'search') {
     const q = query.trim()
-    const list = (
+    const url = AI_IMPORT ? asUrl(query) : null
+    const list = url ? (
+      <div className="rounded-block border border-accent-on-dark p-5">
+        <p className="text-label text-ink-muted">Link detected</p>
+        <p className="mt-1 truncate text-body text-ink">{url.replace(/^https?:\/\//, '')}</p>
+        <button onClick={() => readLink(url)} className="mt-4 h-[37px] w-full rounded-full bg-lavender text-label text-ink">
+          Read nutrition info
+        </button>
+        <p className="mt-2 text-[11px] text-ink-muted">You’ll check the values before anything is saved.</p>
+      </div>
+    ) : (
       <>
         {results.length > 0 && (
           <>
@@ -325,14 +446,47 @@ export function LogSheet(props: Props) {
             </ul>
           </>
         )}
+        {genericError?.query === q && generic?.query !== q && (
+          <p className="mt-4 text-label text-ink-muted">Common foods unavailable: {genericError.message}</p>
+        )}
+        {generic?.query === q && generic.items.length > 0 && (
+          <>
+            <h3 className="mt-6 mb-1 text-[12px] leading-4 font-semibold text-ink">Common foods</h3>
+            <ul className="divide-y divide-line">
+              {generic.items.slice(0, 6).map(g => (
+                <li key={g.id}>
+                  <button onClick={() => pickGeneric(g)} className="flex w-full items-center justify-between py-3 text-left">
+                    <span className="min-w-0 truncate pr-3 text-body text-ink">{g.name}</span>
+                    <span className="tabular shrink-0 text-label text-ink-muted">{fmt(g.kcal_100g)} kcal/100 g</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-[11px] text-ink-muted">Typical values from USDA FoodData Central.</p>
+          </>
+        )}
         {q.length >= 2 && offResults?.query !== q && (
-          <button onClick={onSearchOff} disabled={offLoading} className="mt-4 w-full rounded-button border border-ink px-4 py-2.5 text-label text-ink disabled:opacity-60">
-            {offLoading ? 'Searching Open Food Facts…' : `Search Open Food Facts for “${q}”`}
-          </button>
+          offFailed?.query === q && !offLoading ? (
+            <div className="mt-4 rounded-block border border-status-off p-4">
+              <p className="text-label text-status-off">{offFailed.message}</p>
+              <button onClick={onSearchOff} className="mt-3 h-[37px] w-full rounded-full bg-lavender text-label text-ink">
+                Try again
+              </button>
+            </div>
+          ) : offLoading || q.length >= 3 ? (
+            <p role="status" className="mt-4 flex items-center gap-2 text-label text-ink-muted">
+              <span className="size-3.5 animate-spin rounded-full border-2 border-line border-t-ink" />
+              Looking up “{q}” in Open Food Facts…
+            </p>
+          ) : (
+            <button onClick={onSearchOff} className="mt-4 w-full rounded-button border border-ink px-4 py-2.5 text-label text-ink">
+              Search Open Food Facts for “{q}”
+            </button>
+          )
         )}
         {offResults && offResults.query === q && (
           <>
-            <h3 className="mt-6 mb-1 text-[12px] leading-4 font-semibold text-ink">Open Food Facts</h3>
+            <h3 className="mt-6 mb-1 text-[12px] leading-4 font-semibold text-ink">Packaged products</h3>
             {offResults.products.length === 0 ? (
               <p className="py-3 text-label text-ink-muted">No products with nutrition values found. Try other words, or scan the barcode.</p>
             ) : (
@@ -378,7 +532,6 @@ export function LogSheet(props: Props) {
           onScanBarcode={() => { setError(null); setStep('scan') }}
           onNewFood={startNew}
           onLabelPhoto={AI_IMPORT ? () => { setError(null); setStep('label') } : undefined}
-          onLink={props.mode === 'add' ? props.onChat : undefined}
           error={error}
           onClose={props.onClose}
         />
@@ -471,7 +624,7 @@ export function LogSheet(props: Props) {
           <input
             value={form.name}
             onChange={e => set('name')(e.target.value)}
-            autoFocus={!picked && !editing && !imported?.extraction.found}
+            autoFocus={!picked && !editing && !imported?.extraction.found && !prefilled}
             className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 outline-none focus:border-brand"
           />
         </label>
@@ -492,7 +645,7 @@ export function LogSheet(props: Props) {
         </fieldset>
 
         <div className="grid grid-cols-2 gap-3">
-          <NumberField id="f-grams" label="Amount eaten" suffix="g" value={form.grams} onChange={set('grams')} autoFocus={!!picked || (!!imported && !needsServing)} />
+          <NumberField id="f-grams" label="Amount eaten" suffix="g" value={form.grams} onChange={set('grams')} autoFocus={!!picked || prefilled || (!!imported && !needsServing)} />
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-muted">Meal</span>
             <select

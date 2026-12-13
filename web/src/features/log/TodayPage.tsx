@@ -273,10 +273,6 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
           meal={sheet.meal}
           food={sheet.food}
           date={date}
-          onChat={() => {
-            setSheet(null)
-            setAsking(true)
-          }}
           foods={foods}
           onClose={() => setSheet(null)}
           onSaved={() => {

@@ -44,13 +44,15 @@ export function DiaryPage({ date, onDateChange, focusMeal }: { date: string; onD
 
   return (
     <div className="space-y-4 px-4 pt-6">
+      <div className="space-y-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-start md:gap-8 md:space-y-0 lg:gap-12">
+      <div className="space-y-4 md:sticky md:top-6">
       <h1 className="text-headline">Diary</h1>
       <DateSwitcher date={date} onChange={onDateChange} />
       {error && <p className="rounded-block border border-ink p-4 text-sm">{error}</p>}
 
       <section aria-label="Day total" className="rise rounded-block bg-ink p-4 text-white">
         <p className="text-[11px] leading-4 font-medium text-[#fafaf8]">Eaten</p>
-        <p className="tabular mt-1 flex items-baseline gap-1">
+        <p className="tabular mt-1 flex flex-wrap items-baseline gap-x-1">
           <span className="text-[20px] leading-6 font-semibold">{int(eaten.kcal)}</span>
           {target && <span className="text-label text-ink-muted-on-dark">/ {int(target.kcal)} kcal</span>}
         </p>
@@ -63,15 +65,17 @@ export function DiaryPage({ date, onDateChange, focusMeal }: { date: string; onD
           {([['Protein', eaten.protein_g, target?.protein_g], ['Carbs', eaten.carbs_g, target?.carbs_g], ['Fat', eaten.fat_g, target?.fat_g]] as const).map(([l, v, m]) => (
             <div key={l}>
               <dt className="text-label text-[#fafaf8]">{l}</dt>
-              <dd className="mt-1 whitespace-nowrap">
+              <dd className="mt-1 flex flex-wrap items-baseline gap-x-1">
                 <span className="text-body font-semibold">{fmt(v)}</span>
-                {m != null && <span className="text-label text-ink-muted-on-dark"> / {fmt(m)} g</span>}
+                {m != null && <span className="whitespace-nowrap text-label text-ink-muted-on-dark">/ {fmt(m)} g</span>}
               </dd>
             </div>
           ))}
         </dl>
       </section>
+      </div>
 
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
       {logs &&
         MEALS.map(meal => {
           const items = logs.filter(l => l.meal === meal)
@@ -79,7 +83,7 @@ export function DiaryPage({ date, onDateChange, focusMeal }: { date: string; onD
           const mt = target?.meals?.[meal]
           return (
             <section key={meal} id={`diary-${meal}`} aria-label={MEAL_LABELS[meal]} className="rise scroll-mt-4 rounded-block border border-ink px-4 py-4">
-              <div className="flex items-baseline justify-between gap-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <h2 className="text-body">
                   {MEAL_LABELS[meal]}
                   {MEAL_TIMES[meal] && <span className="text-label text-ink-muted"> · {MEAL_TIMES[meal]}</span>}
@@ -111,6 +115,8 @@ export function DiaryPage({ date, onDateChange, focusMeal }: { date: string; onD
             </section>
           )
         })}
+      </div>
+      </div>
 
       {sheet && (
         <LogSheet

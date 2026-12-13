@@ -41,16 +41,19 @@ export function upcomingMeals(logs: FoodLog[], now = new Date()): Meal[] {
   return MEALS.filter((m, i) => i >= from && !logs.some(l => l.meal === m))
 }
 
-/** A saved food whose usual portion fits the meal's budget; most-used first. */
-export function suggestFood(foods: Food[], budget: number): FoodPick | null {
-  if (budget < 40) return null
-  const fits = foods
+/** Saved foods whose usual portion fits the meal's budget; most-used first. */
+export function suggestFoods(foods: Food[], budget: number, n = 3): FoodPick[] {
+  if (budget < 40) return []
+  return foods
     .filter(f => f.default_grams && f.default_grams > 0 && f.kcal_100g > 0)
     .map(f => ({ food: f, grams: f.default_grams!, kcal: scalePer100g(f, f.default_grams!).kcal }))
     .filter(x => x.kcal >= budget * 0.5 && x.kcal <= budget + TOLERANCE_KCAL / 2)
     .sort((a, b) => b.food.use_count - a.food.use_count || Math.abs(budget - a.kcal) - Math.abs(budget - b.kcal))
-  return fits[0] ?? null
+    .slice(0, n)
 }
+
+/** The best single suggestion (used by the Today headline). */
+export const suggestFood = (foods: Food[], budget: number): FoodPick | null => suggestFoods(foods, budget, 1)[0] ?? null
 
 interface Input {
   date: string

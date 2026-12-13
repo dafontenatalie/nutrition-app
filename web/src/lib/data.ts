@@ -1,3 +1,4 @@
+import type { BurnPlan } from './burnPlan'
 import { supabase } from './supabase'
 import { scalePer100g, sumMacros } from './nutrition'
 import type { Activity, DailyActivity, DailyTarget, MealTargets, Extras100g, Food, FoodLog, Macros, Meal, Per100g } from './types'
@@ -257,6 +258,58 @@ export async function fetchDisplayName(): Promise<string | null> {
 }
 
 /** Daily burn goal (informational). Null when unset or before the column's migration is applied. */
+/** Foods you log most often in this meal (last 120 days), most frequent first. */
+export async function fetchFrequentFoodIds(meal: Meal, limit = 8): Promise<string[]> {
+  const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10)
+  const { data, error } = await supabase
+    .from('food_logs')
+    .select('food_id')
+    .eq('meal', meal)
+    .gte('log_date', since)
+    .not('food_id', 'is', null)
+    .limit(1000)
+  if (error) return []
+  const counts = new Map<string, number>()
+  for (const r of data ?? []) counts.set(r.food_id as string, (counts.get(r.food_id as string) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id)
+}
+
+/** All burn plans (a handful of rows; one per adjustment week). */
+export async function fetchBurnPlans(): Promise<BurnPlan[]> {
+  const { data, error } = await supabase
+    .from('burn_plans')
+    .select('starts_on,total_kcal,active_kcal,total_step_kcal,active_step_kcal,total_max_kcal,active_max_kcal')
+    .order('starts_on')
+  if (error) return []
+  return (data ?? []) as BurnPlan[]
+}
+
+/** Save a plan for its week (replaces one already starting that Monday). */
+export async function saveBurnPlan(plan: BurnPlan): Promise<void> {
+  const { data: u } = await supabase.auth.getUser()
+  if (!u.user) throw new Error('Not signed in')
+  const { error } = await supabase
+    .from('burn_plans')
+    .upsert({ ...plan, user_id: u.user.id, updated_at: new Date().toISOString() }, { onConflict: 'user_id,starts_on' })
+  if (error) throw error
+}
+
+/** Garmin total and active kcal per date (days without data are absent). */
+export async function fetchActivityByDate(dates: string[]): Promise<Record<string, { total: number | null; active: number | null }>> {
+  const { data, error } = await supabase.from('daily_activity').select('activity_date,total_kcal,active_kcal').in('activity_date', dates)
+  if (error) return {}
+  return Object.fromEntries(
+    (data ?? []).map(r => [r.activity_date as string, { total: r.total_kcal == null ? null : Number(r.total_kcal), active: r.active_kcal == null ? null : Number(r.active_kcal) }]),
+  )
+}
+
+/** Daily totals since `from` (for "use my average"). */
+export async function fetchActivitySince(from: string): Promise<{ activity_date: string; total_kcal: number | null; active_kcal: number | null }[]> {
+  const { data, error } = await supabase.from('daily_activity').select('activity_date,total_kcal,active_kcal').gte('activity_date', from)
+  if (error) throw error
+  return data ?? []
+}
+
 export async function fetchBurnGoal(): Promise<number | null> {
   const { data, error } = await supabase.from('profiles').select('burn_goal_kcal').maybeSingle()
   if (error) return null
@@ -271,6 +324,13 @@ export async function saveBurnGoal(kcal: number | null): Promise<void> {
 }
 
 // ---------- activity (Garmin) ----------
+
+/** Garmin total burned per date (missing days are absent). Optional: empty when Garmin isn't set up. */
+export async function fetchBurnedByDate(dates: string[]): Promise<Record<string, number>> {
+  const { data, error } = await supabase.from('daily_activity').select('activity_date,total_kcal').in('activity_date', dates)
+  if (error) return {}
+  return Object.fromEntries((data ?? []).filter(r => r.total_kcal != null).map(r => [r.activity_date as string, Number(r.total_kcal)]))
+}
 
 export async function fetchActivity(date: string): Promise<{ day: DailyActivity | null; workouts: Activity[] }> {
   const [day, workouts] = await Promise.all([

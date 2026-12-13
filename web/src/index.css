@@ -18,6 +18,11 @@
   --color-empty-on-dark: var(--empty-on-dark);
   --color-lavender: var(--lavender);
   --color-track: var(--track);
+  --color-chart-eaten: var(--chart-eaten);
+  --color-chart-burned: var(--chart-burned);
+  --color-ring-eaten: var(--ring-eaten);
+  --color-ring-burned: var(--ring-burned);
+  --color-ring-active: var(--ring-active);
   --color-status-on: var(--status-on);
   --color-status-watch: var(--status-watch);
   --color-status-off: var(--status-off);
@@ -47,6 +52,8 @@
 @utility text-label { font-size: 13px; line-height: 16px; font-weight: 500; }
 
 html, body, #root { height: 100%; }
+/* the Today glow extends past the content column; clip it at the viewport, not the column */
+html, body { overflow-x: clip; }
 body {
   background: var(--bg);
   color: var(--ink);
@@ -65,6 +72,12 @@ input, select, textarea { font-size: 16px; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .seg-filled { animation: seg-fill 140ms ease-out both; }
 .rise { animation: rise 280ms ease-out both; }
+/* Bottom sheets slide up over a fading backdrop; full screens fade up. */
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.sheet-panel { animation: sheet-up 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sheet-backdrop { animation: fade 240ms ease-out both; }
+.screen-in { animation: rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .seg-filled, .rise { animation: none; }
+  .seg-filled, .rise, .sheet-panel, .sheet-backdrop, .screen-in { animation: none; }
 }

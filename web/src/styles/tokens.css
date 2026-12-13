@@ -19,6 +19,13 @@
   --lavender: #d2d2fa;
   --glow: #d3d1fb;
   --track: #e5e5d5;
+  /* Week chart series (validated pair: lightness, chroma, CVD ΔE ≥ 22 deutan, ≥3:1 on bg) */
+  --chart-eaten: #2f7a48;
+  --chart-burned: #6a5fd6;
+  /* Calendar rings on the dark screen (validated together on #081f25) */
+  --ring-eaten: #3fa960;
+  --ring-burned: #8f86ff;
+  --ring-active: #db8233;
   --status-on: #0d6f2d;
   --status-watch: #9a6108;
   --status-off: #810029;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { errorMessage, fetchActivity, fetchBurnGoal, fetchDisplayName, fetchFoods, fetchLogs, fetchTargetFor } from '../../lib/data'
+import { burnGoalFor, type BurnPlan } from '../../lib/burnPlan'
+import { errorMessage, fetchActivity, fetchBurnPlans, fetchDisplayName, fetchFoods, fetchLogs, fetchTargetFor } from '../../lib/data'
 import { syncGarmin, shouldAutoSync } from '../../lib/garmin'
 import { todayISO } from '../../lib/dates'
 import { fmt, sumMacros } from '../../lib/nutrition'
@@ -44,7 +45,7 @@ interface Props {
 
 export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onViewDetails, request }: Props) {
   const [name, setName] = useState<string | null>(null)
-  const [burnGoal, setBurnGoal] = useState<number | null>(null)
+  const [burnPlans, setBurnPlans] = useState<BurnPlan[]>([])
   const [open, setOpen] = useState<Set<Meal>>(() => new Set([mealForTime()]))
   const [logs, setLogs] = useState<FoodLog[]>([])
   const [target, setTarget] = useState<DailyTarget | null>(null)
@@ -96,7 +97,7 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
 
   useEffect(() => {
     fetchDisplayName().then(setName).catch(() => setName(null))
-    fetchBurnGoal().then(setBurnGoal)
+    fetchBurnPlans().then(setBurnPlans)
   }, [])
 
   // Bottom bar "+": Add food opens the add sheet for the meal of the moment; Chat opens Ask.
@@ -119,6 +120,8 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
   const isToday = date === todayISO()
   const toggle = (m: Meal) => setOpen(o => { const n = new Set(o); if (n.has(m)) n.delete(m); else n.add(m); return n })
   const burned = activity.day?.total_kcal ?? null
+  const active = activity.day?.active_kcal ?? null
+  const burnGoal = burnGoalFor(burnPlans, date)
   const h = loading ? null : headline({ date, today: todayISO(), target, logs, foods })
 
   return (
@@ -138,10 +141,12 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
           </button>
         </div>
 
+        <div className="px-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-8 lg:gap-12">
+        <div className="md:sticky md:top-6 md:self-start">
         {/* Headline */}
-        <section aria-live="polite" className="mt-4 min-h-[162px] px-4">
+        <section aria-live="polite" className="mt-4 min-h-[162px]">
           {h && (
-            <div className="rise flex max-w-[330px] flex-col items-start gap-4">
+            <div className="rise flex max-w-[330px] flex-col items-start gap-4 md:max-w-[440px]">
               {h.status && (
                 <span className={`rounded-chip px-2.5 py-1 text-label uppercase text-white ${STATUS[h.status].className}`}>{STATUS[h.status].label}</span>
               )}
@@ -149,7 +154,7 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
                 <h1 className="text-headline">
                   {h.title.map((r, i) => (r.bold ? <b key={i} className="font-bold">{r.text}</b> : <span key={i}>{r.text}</span>))}
                 </h1>
-                {h.summary && <p className="max-w-[270px] text-body">{h.summary}</p>}
+                {h.summary && <p className="max-w-[270px] text-body md:max-w-[360px]">{h.summary}</p>}
               </div>
               {h.suggestion && (
                 <button
@@ -168,7 +173,7 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
           )}
         </section>
 
-        <div className="mt-12 space-y-4 px-4">
+        <div className="mt-12 space-y-4">
           <DateSwitcher date={date} onChange={onDateChange} />
 
           {error && (
@@ -186,15 +191,20 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
             <button
               onClick={sync}
               disabled={garmin.syncing || !garmin.enabled}
-              aria-label={`Burned ${burned != null ? int(burned) : 'unknown'} kcal${isToday ? ' so far' : ''}. Tap to sync Garmin.`}
+              aria-label={`Burned ${burned != null ? int(burned) : 'unknown'}${burnGoal ? ` of ${int(burnGoal.total)}` : ''} kcal${isToday ? ' so far' : ''}, active ${active != null ? int(active) : 'unknown'}${burnGoal ? ` of ${int(burnGoal.active)}` : ''}. Tap to sync Garmin.`}
               className="relative h-full text-left"
             >
               <Tile
                 as="div"
                 label={garmin.syncing ? 'Burned · syncing…' : 'Burned'}
                 value={burned != null ? int(burned) : '–'}
-                max={burnGoal}
+                max={burnGoal?.total ?? null}
                 raw={burned ?? 0}
+                sub={
+                  active != null || burnGoal
+                    ? `Active ${active != null ? int(active) : '–'}${burnGoal ? ` / ${int(burnGoal.active)}` : ''}`
+                    : undefined
+                }
               />
             </button>
             </div>
@@ -202,6 +212,10 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
           </section>
           {garmin.error && <p className="px-1 text-label text-ink-muted">Garmin: {garmin.error}</p>}
 
+        </div>
+        </div>
+
+        <div className="mt-4 space-y-4 md:mt-4">
           {MEALS.map(meal => {
             const items = logs.filter(l => l.meal === meal)
             const total = sumMacros(items)
@@ -233,6 +247,7 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
               </MealCard>
             )
           })}
+        </div>
         </div>
       </div>
 
@@ -270,20 +285,21 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
   )
 }
 
-function Tile({ label, value, max, raw, as = 'section' }: { label: string; value: string; max: number | null; raw: number; as?: 'section' | 'div' }) {
+function Tile({ label, value, max, raw, sub, as = 'section' }: { label: string; value: string; max: number | null; raw: number; sub?: string; as?: 'section' | 'div' }) {
   const El = as
   return (
     <El className="relative h-full p-4 text-white">
       <p className="text-[11px] leading-4 font-medium text-[#fafaf8]">{label}</p>
-      <p className="tabular mt-1 flex items-baseline gap-1 whitespace-nowrap">
-        <span className="text-[20px] leading-6 font-semibold">{value}</span>
-        {max != null && <span className="text-label text-ink-muted-on-dark">/ {int(max)} kcal</span>}
+      <p className="tabular mt-1 flex flex-wrap items-baseline gap-x-1">
+        <span className="whitespace-nowrap text-[20px] leading-6 font-semibold">{value}</span>
+        {max != null && <span className="whitespace-nowrap text-label text-ink-muted-on-dark">/ {int(max)} kcal</span>}
       </p>
       {max != null && (
         <div className="mt-1">
           <SegmentedBar value={raw} max={max} unit="kcal" label={label} segments={10} tone="dark" showOver={false} />
         </div>
       )}
+      {sub && <p className="tabular mt-2 text-[11px] leading-4 text-ink-muted-on-dark">{sub} kcal</p>}
     </El>
   )
 }
@@ -296,11 +312,11 @@ function MacroColumns({ total, target, dark, bars }: { total: Macros; target?: M
     { label: 'Fat', value: total.fat_g, max: target?.fat_g },
   ]
   return (
-    <div className="grid grid-cols-3 gap-4">
+    <div className="grid grid-cols-3 gap-3 min-[400px]:gap-4">
       {cols.map(c => (
         <div key={c.label} className="min-w-0">
           <p className={`text-label ${dark ? 'text-[#fafaf8]' : 'text-ink'}`}>{c.label}</p>
-          <p className="tabular mt-1.5 flex items-baseline gap-1 whitespace-nowrap">
+          <p className="tabular mt-1.5 flex flex-wrap items-baseline gap-x-1">
             <span className="text-[20px] leading-6 font-semibold">{fmt(c.value)}</span>
             {c.max != null && <span className={`text-label ${dark ? 'text-ink-muted-on-dark' : 'text-ink-muted'}`}>/ {fmt(c.max)} g</span>}
           </p>

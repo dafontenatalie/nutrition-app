@@ -55,7 +55,7 @@ export function App() {
   if (!session) return <Login />
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col overflow-x-clip">
+    <div className="mx-auto flex min-h-full w-full max-w-md flex-col md:max-w-3xl lg:max-w-5xl">
       <main className="flex-1 px-2 pt-safe" style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}>
         <div className="pt-2">
           {tab === 'today' && (
@@ -77,12 +77,11 @@ export function App() {
                 setDate(d)
                 setTab('today')
               }}
-              onChat={() => onNav('chat')}
             />
           )}
           {tab === 'diary' && <DiaryPage date={date} onDateChange={setDate} focusMeal={focusMeal} />}
           {tab === 'settings' && (
-            <div className="px-4 pt-6">
+            <div className="mx-auto max-w-xl px-4 pt-6">
               <BurnGoalForm />
               <TargetsPage />
               <button onClick={() => supabase.auth.signOut()} className="mt-8 w-full py-2 text-sm text-muted">

@@ -6,7 +6,7 @@ const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
   </svg>
 )
 
-/** ‹ SAT 12 DEC › — the outlined date chip; tapping the chip jumps back to today. */
+/** ‹ SAT 12 DEC › — the outlined date chip; tapping the chip jumps back to today. No days after today. */
 export function DateSwitcher({ date, onChange }: { date: string; onChange: (date: string) => void }) {
   const isToday = date === todayISO()
   const arrow = 'flex h-9 w-7 items-center justify-center text-ink'
@@ -23,7 +23,7 @@ export function DateSwitcher({ date, onChange }: { date: string; onChange: (date
       >
         {badgeDate(date)}
       </button>
-      <button onClick={() => onChange(addDays(date, 1))} className={arrow} aria-label="Next day">
+      <button onClick={() => onChange(addDays(date, 1))} disabled={date >= todayISO()} className={`${arrow} disabled:opacity-25`} aria-label="Next day">
         <Chevron dir="right" />
       </button>
     </div>

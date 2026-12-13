@@ -6,6 +6,8 @@ import { extractFromPhoto, extractFromUrl, resizeImage, uploadLabelPhoto } from 
 import { detectInImage } from '../../lib/barcode'
 import { lookupBarcode, offBrand, offName, offToExtraction, searchProducts, type OffProduct } from '../../lib/off'
 import { BarcodeScanner } from './BarcodeScanner'
+import { AddFoodScreen } from './AddFoodScreen'
+import type { FoodPick } from '../../lib/headline'
 import { fmt, kcalFromMacros, kcalOf, parseNumber, per100FromExtraction, scalePer100g } from '../../lib/nutrition'
 import { MEALS, MEAL_LABELS, type Extraction, type Food, type FoodLog, type Meal, type Per100g } from '../../lib/types'
 
@@ -325,77 +327,59 @@ export function LogSheet(props: Props) {
     )
   }
 
+  /** "Yum, I'm ready": log a suggestion straight away at its usual portion. */
+  async function quickLog(pick: FoodPick) {
+    if (props.mode !== 'add') return
+    setError(null)
+    try {
+      await createLog({ date: props.date, meal, name: pick.food.name, grams: pick.grams, per100: pick.food, food: pick.food }, props.foods)
+      props.onSaved()
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+
+  /** Send in the composer: an exact saved match opens it; otherwise look it up in Open Food Facts. */
+  function onSubmitText() {
+    const q = norm(query)
+    const exact = props.foods.find(f => norm(f.name) === q)
+    if (exact) return pick(exact)
+    if (results.length === 1) return pick(results[0])
+    onSearchOff()
+  }
+
   if (step === 'search') {
-    return (
-      <Sheet title={addTitle} onClose={props.onClose}>
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          ref={fileInput}
-          className="hidden"
-          onChange={e => onPhoto(e.target.files?.[0])}
-        />
-        <button
-          onClick={() => { setError(null); setStep('scan') }}
-          className="mb-3 w-full rounded-xl bg-brand/10 px-3 py-3 text-sm font-medium text-brand"
-        >
-          Scan barcode
-        </button>
-        {AI_IMPORT && (
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            <button onClick={() => fileInput.current?.click()} className="rounded-xl bg-brand/10 px-3 py-3 text-sm font-medium text-brand">
-              Scan label
-            </button>
-            <button onClick={() => { setError(null); setStep('link') }} className="rounded-xl bg-brand/10 px-3 py-3 text-sm font-medium text-brand">
-              From a link
-            </button>
-          </div>
-        )}
-        {error && <p className="mb-3 rounded-xl bg-over/10 p-3 text-sm text-over">{error}</p>}
-        <input
-          type="search"
-          placeholder="Search your foods"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && !results.length && onSearchOff()}
-          className="w-full rounded-xl border border-line bg-bg px-3 py-2.5 outline-none focus:border-brand"
-        />
-        <button onClick={startNew} className="mt-3 w-full rounded-xl border border-dashed border-line px-3 py-3 text-left text-sm text-brand">
-          + New food{query.trim() ? `: “${query.trim()}”` : ''}
-        </button>
+    const q = query.trim()
+    const list = (
+      <>
         {results.length > 0 && (
           <>
-            <h3 className="mt-4 mb-1 text-xs font-semibold text-muted">{query ? 'Matches' : 'Recently used'}</h3>
+            <h3 className="mb-1 text-[12px] leading-4 font-semibold text-ink">Your foods</h3>
             <ul className="divide-y divide-line">
               {results.map(f => (
                 <li key={f.id}>
                   <button onClick={() => pick(f)} className="flex w-full items-center justify-between py-3 text-left">
-                    <span>
-                      <span className="block">{f.name}</span>
-                      {f.brand && <span className="block text-xs text-muted">{f.brand}</span>}
+                    <span className="min-w-0">
+                      <span className="block truncate text-body text-ink">{f.name}</span>
+                      {f.brand && <span className="block text-label text-ink-muted">{f.brand}</span>}
                     </span>
-                    <span className="tabular shrink-0 pl-3 text-xs text-muted">{fmt(f.kcal_100g)} kcal/100 g</span>
+                    <span className="tabular shrink-0 pl-3 text-label text-ink-muted">{fmt(f.kcal_100g)} kcal/100 g</span>
                   </button>
                 </li>
               ))}
             </ul>
           </>
         )}
-        {query.trim().length >= 2 && offResults?.query !== query.trim() && (
-          <button
-            onClick={onSearchOff}
-            disabled={offLoading}
-            className="mt-4 w-full rounded-xl border border-line px-3 py-3 text-sm disabled:opacity-60"
-          >
-            {offLoading ? 'Searching Open Food Facts…' : `Search Open Food Facts for “${query.trim()}”`}
+        {q.length >= 2 && offResults?.query !== q && (
+          <button onClick={onSearchOff} disabled={offLoading} className="mt-4 w-full rounded-button border border-ink px-4 py-2.5 text-label text-ink disabled:opacity-60">
+            {offLoading ? 'Searching Open Food Facts…' : `Search Open Food Facts for “${q}”`}
           </button>
         )}
-        {offResults && offResults.query === query.trim() && (
+        {offResults && offResults.query === q && (
           <>
-            <h3 className="mt-4 mb-1 text-xs font-semibold text-muted">Open Food Facts</h3>
+            <h3 className="mt-6 mb-1 text-[12px] leading-4 font-semibold text-ink">Open Food Facts</h3>
             {offResults.products.length === 0 ? (
-              <p className="py-3 text-sm text-muted">No products with nutrition values found. Try other words, or scan the barcode.</p>
+              <p className="py-3 text-label text-ink-muted">No products with nutrition values found. Try other words, or scan the barcode.</p>
             ) : (
               <ul className="divide-y divide-line">
                 {offResults.products.map(p => {
@@ -405,21 +389,45 @@ export function LogSheet(props: Props) {
                     <li key={p.code}>
                       <button onClick={() => pickOff(p)} className="flex w-full items-center justify-between py-3 text-left">
                         <span className="min-w-0">
-                          <span className="block truncate">{offName(p) || 'Unnamed product'}</span>
-                          {offBrand(p) && <span className="block text-xs text-muted">{offBrand(p)}</span>}
+                          <span className="block truncate text-body text-ink">{offName(p) || 'Unnamed product'}</span>
+                          {offBrand(p) && <span className="block text-label text-ink-muted">{offBrand(p)}</span>}
                         </span>
-                        <span className="tabular shrink-0 pl-3 text-xs text-muted">{kcal != null ? `${fmt(kcal)} kcal/100 g` : 'per serving'}</span>
+                        <span className="tabular shrink-0 pl-3 text-label text-ink-muted">{kcal != null ? `${fmt(kcal)} kcal/100 g` : 'per serving'}</span>
                       </button>
                     </li>
                   )
                 })}
               </ul>
             )}
-            <p className="mt-2 text-[11px] text-muted">Community data from Open Food Facts (ODbL).</p>
+            <p className="mt-2 text-[11px] text-ink-muted">Community data from Open Food Facts (ODbL).</p>
           </>
         )}
-        {props.foods.length === 0 && !offResults && <p className="mt-6 text-center text-sm text-muted">No saved foods yet. Scan, search or add your first one.</p>}
-      </Sheet>
+        <button onClick={startNew} className="mt-4 w-full rounded-button border border-dashed border-ink-muted px-4 py-2.5 text-left text-label text-ink">
+          + New food: “{q}”
+        </button>
+      </>
+    )
+    return (
+      <>
+        <input type="file" accept="image/*" capture="environment" ref={fileInput} className="hidden" onChange={e => onPhoto(e.target.files?.[0])} />
+        <AddFoodScreen
+          date={props.mode === 'add' ? props.date : ''}
+          meal={meal}
+          onMealChange={setMeal}
+          foods={props.foods}
+          query={query}
+          onQuery={setQuery}
+          onSubmit={onSubmitText}
+          results={list}
+          onPick={pick}
+          onQuickLog={quickLog}
+          onScanBarcode={() => { setError(null); setStep('scan') }}
+          onLabelPhoto={AI_IMPORT ? () => fileInput.current?.click() : undefined}
+          onLink={AI_IMPORT ? () => { setError(null); setStep('link') } : undefined}
+          error={error}
+          onClose={props.onClose}
+        />
+      </>
     )
   }
 

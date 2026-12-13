@@ -15,17 +15,29 @@ export function sideBySidePath(w: number, h: number): string {
   return top + right + bottom + left
 }
 
-/** A header (height `head`) stacked on a body, 4px apart, joined except for small notches at the sides. */
+/**
+ * A header (height `head`) stacked on a body, 4px apart, joined except for small notches at the sides.
+ * Works at any height so it can animate: at `head` or less it is just the rounded header row; as the
+ * body grows the notches open and the body's corners round up to the full radius.
+ */
 export function stackedPath(w: number, h: number, head: number, i = 0): string {
   // i insets the outline by half a stroke so a 1px border is not clipped
-  const L = i, R = w - i, T = i, B = h - i, y1 = head - i, y2 = head + 4 + i, mid = head + 2
+  const L = i, R = w - i, T = i, B = h - i
+  const r = 24
+  const arc = (rad: number, x: number, y: number) => `A${rad} ${rad} 0 0 1 ${x} ${y}`
+  // Until the body has room for its rounded corners, draw one rounded card (no stray notch "feet").
+  if (h <= head + 4 + 2 * r) {
+    const rr = Math.min(r, (B - T) / 2)
+    return `M${L + rr} ${T}H${R - rr}${arc(rr, R, T + rr)}V${B - rr}${arc(rr, R - rr, B)}H${L + rr}${arc(rr, L, B - rr)}V${T + rr}${arc(rr, L + rr, T)}Z`
+  }
+  const y1 = head - i, y2 = head + 4 + i, mid = head + 2
+  const rb = r
   return [
-    `M${R - 24} ${y2}C${R - 10.745} ${y2} ${R} ${y2 + 10.745} ${R} ${y2 + 24}V${B - 24}C${R} ${B - 10.745} ${R - 10.745} ${B} ${R - 24} ${B}`,
-    `H${L + 24}C${L + 10.745} ${B} ${L} ${B - 10.745} ${L} ${B - 24}V${y2 + 24}C${L} ${y2 + 10.745} ${L + 10.745} ${y2} ${L + 24} ${y2}`,
-    `H${L + 30}C${L + 31.105} ${y2} ${L + 32} ${mid + 1.105} ${L + 32} ${mid}C${L + 32} ${mid - 1.105} ${L + 31.105} ${y1} ${L + 30} ${y1}`,
-    `H${L + 24}C${L + 10.745} ${y1} ${L} ${y1 - 10.745} ${L} ${y1 - 24}V${T + 24}C${L} ${T + 10.745} ${L + 10.745} ${T} ${L + 24} ${T}`,
-    `H${R - 24}C${R - 10.745} ${T} ${R} ${T + 10.745} ${R} ${T + 24}V${y1 - 24}C${R} ${y1 - 10.745} ${R - 10.745} ${y1} ${R - 24} ${y1}`,
-    `H${R - 30}C${R - 31.105} ${y1} ${R - 32} ${mid - 1.105} ${R - 32} ${mid}C${R - 32} ${mid + 1.105} ${R - 31.105} ${y2} ${R - 30} ${y2}Z`,
+    `M${L + r} ${T}H${R - r}${arc(r, R, T + r)}V${y1 - r}${arc(r, R - r, y1)}`, // header right side
+    `H${R - 30}C${R - 31.105} ${y1} ${R - 32} ${mid - 1.105} ${R - 32} ${mid}C${R - 32} ${mid + 1.105} ${R - 31.105} ${y2} ${R - 30} ${y2}`, // right notch
+    `H${R - rb}${arc(rb, R, y2 + rb)}V${B - rb}${arc(rb, R - rb, B)}H${L + rb}${arc(rb, L, B - rb)}V${y2 + rb}${arc(rb, L + rb, y2)}`, // body
+    `H${L + 30}C${L + 31.105} ${y2} ${L + 32} ${mid + 1.105} ${L + 32} ${mid}C${L + 32} ${mid - 1.105} ${L + 31.105} ${y1} ${L + 30} ${y1}`, // left notch
+    `H${L + r}${arc(r, L, y1 - r)}V${T + r}${arc(r, L + r, T)}Z`, // header left side
   ].join('')
 }
 
@@ -33,11 +45,14 @@ export function stackedPath(w: number, h: number, head: number, i = 0): string {
 export function ShapeBox({
   path,
   tone,
+  filled,
   className = '',
   children,
 }: {
   path: (w: number, h: number) => string
   tone: 'dark' | 'outline'
+  /** Outline + fill that fades in/out (for shapes that switch between outline and dark). Overrides tone. */
+  filled?: boolean
   className?: string
   children: ReactNode
 }) {
@@ -56,7 +71,16 @@ export function ShapeBox({
     <div ref={ref} className={`relative ${className}`}>
       {size && size.w > 0 && (
         <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`}>
-          <path d={path(size.w, size.h)} className={tone === 'dark' ? 'fill-ink' : 'fill-none stroke-ink'} strokeWidth={1} />
+          {filled === undefined ? (
+            <path d={path(size.w, size.h)} className={tone === 'dark' ? 'fill-ink' : 'fill-none stroke-ink'} strokeWidth={1} />
+          ) : (
+            <path
+              d={path(size.w, size.h)}
+              className="fill-ink stroke-ink transition-[fill-opacity] duration-300 ease-out motion-reduce:transition-none"
+              fillOpacity={filled ? 1 : 0}
+              strokeWidth={1}
+            />
+          )}
         </svg>
       )}
       <div className="relative">{children}</div>

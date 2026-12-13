@@ -38,7 +38,7 @@ export function WeekPage({ onOpenDay }: { onOpenDay: (date: string) => void }) {
   return (
     <div className="space-y-2">
       <div className="flex gap-2 pt-4 md:px-4">
-        <section className="rise flex flex-1 items-center rounded-card bg-ink px-5 py-3.5 text-white">
+        <section className="rise flex flex-1 items-center rounded-card glass-dark px-5 py-3.5 text-white">
           <button onClick={() => setAnchor(a => addDays(a, -7))} aria-label="Previous week" className="text-lavender">
             <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden className="-rotate-90"><path d="M20.4 19.146L16 15.384L11.6 19.146L11.6 15.934L15.186 12.854L16.814 12.854L20.4 15.934L20.4 19.146Z" fill="currentColor" /></svg>
           </button>
@@ -50,7 +50,7 @@ export function WeekPage({ onOpenDay }: { onOpenDay: (date: string) => void }) {
             <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden className="rotate-90"><path d="M20.4 19.146L16 15.384L11.6 19.146L11.6 15.934L15.186 12.854L16.814 12.854L20.4 15.934L20.4 19.146Z" fill="currentColor" /></svg>
           </button>
         </section>
-        <button onClick={() => setCalendar(true)} aria-label="Calendar" className="flex size-14 shrink-0 items-center justify-center rounded-full bg-ink text-white shadow-[0_6px_20px_rgba(17,24,26,0.18)]">
+        <button onClick={() => setCalendar(true)} aria-label="Calendar" className="flex size-14 shrink-0 items-center justify-center rounded-full glass-dark text-white">
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <rect x="4" y="5.5" width="16" height="14.5" rx="3" />
             <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />

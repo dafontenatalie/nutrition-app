@@ -136,7 +136,7 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
       <div className="relative">
         {/* Avatar → profile & settings */}
         <div className="flex justify-end pt-4 pr-1">
-          <button onClick={onSettings} aria-label="Profile and settings" className="flex size-[50px] items-center justify-center rounded-full bg-ink text-[20px] font-medium text-white">
+          <button onClick={onSettings} aria-label="Profile and settings" className="flex size-[50px] items-center justify-center rounded-full glass-dark text-[20px] font-medium text-white">
             {initials(name)}
           </button>
         </div>
@@ -273,6 +273,10 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
           meal={sheet.meal}
           food={sheet.food}
           date={date}
+          onChat={() => {
+            setSheet(null)
+            setAsking(true)
+          }}
           foods={foods}
           onClose={() => setSheet(null)}
           onSaved={() => {

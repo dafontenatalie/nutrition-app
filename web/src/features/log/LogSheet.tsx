@@ -1,23 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Sheet } from '../../components/ui/Sheet'
 import { NumberField } from '../../components/ui/NumberField'
 import { createLog, deleteLog, errorMessage, sameName, updateLog, type FoodOrigin } from '../../lib/data'
-import { extractFromPhoto, extractFromUrl, resizeImage, uploadLabelPhoto } from '../../lib/extract'
+import { extractFromPhoto, resizeImage, uploadLabelPhoto } from '../../lib/extract'
 import { detectInImage } from '../../lib/barcode'
 import { lookupBarcode, offBrand, offName, offToExtraction, searchProducts, type OffProduct } from '../../lib/off'
 import { BarcodeScanner } from './BarcodeScanner'
+import { LabelCamera } from './LabelCamera'
 import { AddFoodScreen } from './AddFoodScreen'
 import type { FoodPick } from '../../lib/headline'
 import { fmt, kcalFromMacros, kcalOf, parseNumber, per100FromExtraction, scalePer100g } from '../../lib/nutrition'
 import { MEALS, MEAL_LABELS, type Extraction, type Food, type FoodLog, type Meal, type Per100g } from '../../lib/types'
 
 type Props =
-  | { mode: 'add'; date: string; meal: Meal; foods: Food[]; onClose: () => void; onSaved: () => void; /** Open straight on this food's form (e.g. the Today suggestion). */ food?: Food }
+  | { mode: 'add'; date: string; meal: Meal; foods: Food[]; onClose: () => void; onSaved: () => void; /** Open straight on this food's form (e.g. the Today suggestion). */ food?: Food; /** Opens Chat ("From a link" in the photo menu). */ onChat?: () => void }
   | { mode: 'edit'; log: FoodLog; foods: Food[]; onClose: () => void; onSaved: () => void }
 
-type Step = 'search' | 'scan' | 'link' | 'reading' | 'form'
+type Step = 'search' | 'scan' | 'label' | 'reading' | 'form'
 
-/** Label-photo / link reading uses the paid Claude API, so it is off unless explicitly enabled. */
+/** Label-photo reading uses the paid Claude API, so it is off unless explicitly enabled. */
 const AI_IMPORT = import.meta.env.VITE_ENABLE_AI_IMPORT === 'true'
 
 /** Accent- and case-insensitive, so "salmon" finds "Salmón". */
@@ -35,7 +36,6 @@ export function LogSheet(props: Props) {
   const editing = props.mode === 'edit' ? props.log : null
   const [step, setStep] = useState<Step>(editing ? 'form' : 'search')
   const [query, setQuery] = useState('')
-  const [link, setLink] = useState('')
   const [picked, setPicked] = useState<Food | null>(null)
   const [imported, setImported] = useState<Imported | null>(null)
   const [servingGrams, setServingGrams] = useState('')
@@ -55,7 +55,6 @@ export function LogSheet(props: Props) {
   const [readingText, setReadingText] = useState('Reading the nutrition info…')
   const [offResults, setOffResults] = useState<{ query: string; products: OffProduct[] } | null>(null)
   const [offLoading, setOffLoading] = useState(false)
-  const fileInput = useRef<HTMLInputElement>(null)
 
   const results = useMemo(() => {
     const q = norm(query)
@@ -151,29 +150,6 @@ export function LogSheet(props: Props) {
     } catch (e) {
       setError(errorMessage(e))
       setStep('search')
-    } finally {
-      if (fileInput.current) fileInput.current.value = ''
-    }
-  }
-
-  async function onLink(e: FormEvent) {
-    e.preventDefault()
-    if (!link.trim()) return
-    setError(null)
-    setReadingText('Reading the nutrition info…')
-    setStep('reading')
-    try {
-      const result = await extractFromUrl(link.trim())
-      if (result.source === 'open_food_facts') {
-        const saved = props.foods.find(f => f.barcode === result.barcode)
-        if (saved) return pick(saved)
-        return applyImport(offToExtraction(result.product), { kind: 'open_food_facts', barcode: result.barcode, sourceUrl: link.trim() })
-      }
-      if (!result.extraction.found) throw new Error('No nutrition information found on that page.')
-      applyImport(result.extraction, { kind: 'url', sourceUrl: result.sourceUrl ?? link.trim() }, result.truncated)
-    } catch (e) {
-      setError(errorMessage(e))
-      setStep('link')
     }
   }
 
@@ -298,31 +274,10 @@ export function LogSheet(props: Props) {
     )
   }
 
-  if (step === 'link') {
+  if (step === 'label') {
     return (
-      <Sheet title="Add from a link" onClose={props.onClose}>
-        <form onSubmit={onLink} className="space-y-3">
-          <button type="button" onClick={() => { setError(null); setStep('search') }} className="text-sm text-brand">
-            ← Back
-          </button>
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-muted">Product or recipe page</span>
-            <input
-              autoFocus
-              type="url"
-              inputMode="url"
-              placeholder="https://…"
-              value={link}
-              onChange={e => setLink(e.target.value)}
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 outline-none focus:border-brand"
-            />
-          </label>
-          {error && <p className="text-sm text-over">{error}</p>}
-          <button disabled={!link.trim()} className="w-full rounded-xl bg-brand py-3 font-medium text-white disabled:opacity-50">
-            Read nutrition info
-          </button>
-          <p className="text-xs text-muted">You’ll review the values before anything is saved.</p>
-        </form>
+      <Sheet title="Photo of the label" onClose={props.onClose}>
+        <LabelCamera onPhoto={onPhoto} onBack={() => setStep('search')} />
       </Sheet>
     )
   }
@@ -409,7 +364,6 @@ export function LogSheet(props: Props) {
     )
     return (
       <>
-        <input type="file" accept="image/*" capture="environment" ref={fileInput} className="hidden" onChange={e => onPhoto(e.target.files?.[0])} />
         <AddFoodScreen
           date={props.mode === 'add' ? props.date : ''}
           meal={meal}
@@ -422,8 +376,9 @@ export function LogSheet(props: Props) {
           onPick={pick}
           onQuickLog={quickLog}
           onScanBarcode={() => { setError(null); setStep('scan') }}
-          onLabelPhoto={AI_IMPORT ? () => fileInput.current?.click() : undefined}
-          onLink={AI_IMPORT ? () => { setError(null); setStep('link') } : undefined}
+          onNewFood={startNew}
+          onLabelPhoto={AI_IMPORT ? () => { setError(null); setStep('label') } : undefined}
+          onLink={props.mode === 'add' ? props.onChat : undefined}
           error={error}
           onClose={props.onClose}
         />

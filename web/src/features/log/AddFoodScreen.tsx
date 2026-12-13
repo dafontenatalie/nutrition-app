@@ -6,6 +6,10 @@ import { MEALS, MEAL_LABELS, type DailyTarget, type Food, type FoodLog, type Mea
 
 const int = (n: number) => Math.round(n).toLocaleString('en-GB')
 
+/** Round header button: frosted glass with a hairline ring; 44px tap target around a 36px circle. */
+const ROUND =
+  'flex size-11 items-center justify-center rounded-full before:absolute before:size-9 before:rounded-full before:glass-light before:transition-transform active:before:scale-95 text-ink [&>*]:relative'
+
 // Minimal Web Speech API typing (Chrome/Safari expose it prefixed).
 type Recognition = {
   lang: string
@@ -21,8 +25,8 @@ const SpeechRec = (window as unknown as { SpeechRecognition?: new () => Recognit
 
 const Icon = {
   close: (
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M6 6l12 12M18 6L6 18" />
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+      <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
     </svg>
   ),
   caret: (
@@ -63,8 +67,11 @@ interface Props {
   onPick: (food: Food) => void
   onQuickLog: (pick: FoodPick) => Promise<void>
   onScanBarcode: () => void
+  /** "Add meal" on the empty recommendation card: start a new food. */
+  onNewFood: () => void
   /** Present only when label reading is enabled. */
   onLabelPhoto?: () => void
+  /** "From a link": hands over to Chat. */
   onLink?: () => void
   error: string | null
   onClose: () => void
@@ -149,15 +156,15 @@ export function AddFoodScreen(p: Props) {
   }
 
   const label = p.onLabelPhoto != null
-  const square = 'flex size-8 shrink-0 items-center justify-center rounded-chip'
+  const square = 'flex size-8 shrink-0 items-center justify-center rounded-chip backdrop-blur-md'
 
   return (
     <div role="dialog" aria-modal="true" aria-label={`Add food to ${mealName.toLowerCase()}`} className="screen-in fixed inset-0 z-50 overflow-hidden bg-bg">
-      {/* lavender glow, as on Today */}
+      {/* lavender glow behind the composer, as in the design */}
       <div
         aria-hidden
-        className="pointer-events-none absolute size-[761px] rounded-full"
-        style={{ left: 'calc(50% - 380px)', top: -267, background: 'radial-gradient(closest-side, var(--glow), rgb(255 255 255 / 0))' }}
+        className="pointer-events-none absolute size-[640px] rounded-full"
+        style={{ left: 'calc(50% - 320px)', bottom: 'calc(-320px + 70px + env(safe-area-inset-bottom))', background: 'radial-gradient(closest-side, var(--glow), rgb(255 255 255 / 0))' }}
       />
 
       <div className="relative mx-auto flex h-full max-w-md flex-col pt-safe md:max-w-xl">
@@ -167,31 +174,34 @@ export function AddFoodScreen(p: Props) {
             onClick={() => setPicker(true)}
             aria-haspopup="dialog"
             aria-label={`Meal: ${mealName}. Change meal`}
-            className="flex items-center gap-2 rounded-chip border border-accent-on-dark px-2.5 py-1 text-label text-ink"
+            className="flex items-center gap-2 rounded-chip glass-light px-3 py-1.5 text-label text-ink"
           >
             {mealName} {Icon.caret}
           </button>
-          <button onClick={p.onClose} aria-label="Close" className="absolute right-4 flex size-8 items-center justify-center rounded-full bg-ink text-white shadow-[0_4px_12px_rgba(8,31,37,0.18)]">
-            {Icon.close}
+          <button onClick={p.onClose} aria-label="Close" className={`absolute right-2.5 ${ROUND}`}>
+            <span>{Icon.close}</span>
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto pb-4">
+        <div className="flex flex-1 flex-col overflow-y-auto">
           {p.error && <p className="mx-6 mt-2 rounded-block border border-status-off p-3 text-label text-status-off">{p.error}</p>}
 
           {typing ? (
             <div className="px-6 pt-2">{p.results}</div>
           ) : (
-            <div className="pt-[30vh] md:pt-40">
+            <div className="mt-auto pb-[42px]">
               {/* recommended carousel */}
               {target && (
                 <div className="flex snap-x snap-mandatory scroll-px-6 gap-2 overflow-x-auto px-6 pb-2 [scrollbar-width:none]" aria-label="Recommended">
                   {picks.length === 0 ? (
-                    <div className="w-full shrink-0 rounded-block bg-ink p-6 text-white">
-                      <p className="text-headline text-[24px] leading-7 text-lavender">Nothing saved fits yet</p>
-                      <p className="mt-2 text-label text-ink-muted-on-dark">
-                        {budget > 0 ? `About ${int(budget)} kcal left for ${mealName.toLowerCase()}.` : `${mealName} is already at its target.`} Type, scan or say what you ate below.
+                    <div className="w-full shrink-0 rounded-block border border-accent-on-dark px-6 py-6">
+                      <h3 className="text-[28px] leading-8 font-semibold text-ink">We will recommend you a meal here</h3>
+                      <p className="mt-2 text-label text-ink-muted">
+                        {budget >= 40 ? 'Add a food to your library to start.' : `${mealName} is already at its target.`}
                       </p>
+                      <button onClick={p.onNewFood} className="mt-5 h-[37px] w-full rounded-full bg-lavender text-label text-ink">
+                        Add meal
+                      </button>
                     </div>
                   ) : (
                     picks.map(pick => {
@@ -271,7 +281,9 @@ export function AddFoodScreen(p: Props) {
               )}
             </div>
           )}
-          <div className="mb-4 rounded-block border border-accent-on-dark bg-bg px-4 pt-4 pb-4">
+          <div
+            className="mb-4 rounded-block border border-white/70 bg-gradient-to-b from-white/55 to-white/20 px-4 pt-4 pb-4 shadow-[0_8px_32px_rgba(110,100,220,0.14),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-1px_0_rgba(255,255,255,0.35)] backdrop-blur-xl backdrop-saturate-150"
+          >
             <input
               ref={input}
               type="search"
@@ -288,7 +300,7 @@ export function AddFoodScreen(p: Props) {
                 onClick={() => (label || p.onLink ? setPhotoMenu(o => !o) : p.onScanBarcode())}
                 aria-label={label ? 'Scan barcode or label' : 'Scan barcode'}
                 aria-expanded={label || p.onLink ? photoMenu : undefined}
-                className={`${square} border border-accent-on-dark text-ink`}
+                className={`${square} border border-white/80 bg-white/40 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]`}
               >
                 {Icon.camera}
               </button>
@@ -299,7 +311,7 @@ export function AddFoodScreen(p: Props) {
                   onClick={voice}
                   aria-label={listening ? 'Stop listening' : 'Say what you ate'}
                   aria-pressed={listening}
-                  className={`${square} border border-accent-on-dark ${listening ? 'bg-accent-on-dark text-ink' : 'text-ink'}`}
+                  className={`${square} border border-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] ${listening ? 'bg-accent-on-dark text-ink' : 'bg-white/40 text-ink'}`}
                 >
                   {Icon.mic}
                 </button>
@@ -324,8 +336,8 @@ function MealPicker({ meal, target, onPick, onClose }: { meal: Meal; target: Dai
       <button aria-label="Close" onClick={onClose} className="sheet-backdrop absolute inset-0 bg-black/50" />
       <div className="sheet-panel relative w-full max-w-md rounded-t-[32px] bg-bg px-2 pt-4 pb-safe md:max-w-xl">
         <div className="flex justify-end px-2">
-          <button onClick={onClose} aria-label="Close" className="flex size-8 items-center justify-center rounded-full bg-ink text-white shadow-[0_4px_12px_rgba(8,31,37,0.18)]">
-            {Icon.close}
+          <button onClick={onClose} aria-label="Close" className={`relative ${ROUND} `}>
+            <span>{Icon.close}</span>
           </button>
         </div>
         <ul role="radiogroup" aria-label="Meal" className="mt-6 mb-4 divide-y divide-line">

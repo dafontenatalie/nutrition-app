@@ -19,7 +19,7 @@ export function DateSwitcher({ date, onChange }: { date: string; onChange: (date
         onClick={() => onChange(todayISO())}
         disabled={isToday}
         aria-label={isToday ? `Today, ${badgeDate(date)}` : `${badgeDate(date)}, back to today`}
-        className="tabular rounded-chip border border-accent-on-dark px-2.5 py-1 text-label text-ink"
+        className="tabular rounded-chip glass-light px-3 py-1.5 text-label text-ink"
       >
         {badgeDate(date)}
       </button>

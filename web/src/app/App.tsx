@@ -6,12 +6,13 @@ import { TodayPage, type TodayRequest } from '../features/log/TodayPage'
 import { BottomBar, type NavItem } from './BottomBar'
 import { WeekPage } from '../features/week/WeekPage'
 import { DiaryPage } from '../features/diary/DiaryPage'
+import { LibraryPage } from '../features/library/LibraryPage'
 import { todayISO } from '../lib/dates'
 import { TargetsPage } from '../features/targets/TargetsPage'
 import { BurnGoalForm } from '../features/targets/BurnGoalForm'
 import type { Meal } from '../lib/types'
 
-type Tab = 'today' | 'week' | 'diary' | 'settings'
+type Tab = 'today' | 'week' | 'library' | 'settings'
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -19,10 +20,13 @@ export function App() {
   const [request, setRequest] = useState<TodayRequest>(null)
   const [date, setDate] = useState(todayISO())
   const [focusMeal, setFocusMeal] = useState<Meal | null>(null)
+  /** Week tab: false = the week overview, true = that day's entries (what used to be the Diary tab). */
+  const [dayOpen, setDayOpen] = useState(false)
 
   const onNav = (item: NavItem) => {
-    if (item === 'today' || item === 'week' || item === 'diary') {
+    if (item === 'today' || item === 'week' || item === 'library') {
       setFocusMeal(null)
+      setDayOpen(false)
       return setTab(item)
     }
     // Chat and Add food open over Today.
@@ -66,20 +70,24 @@ export function App() {
               onSettings={() => setTab('settings')}
               onViewDetails={meal => {
                 setFocusMeal(meal)
-                setTab('diary')
+                setDayOpen(true)
+                setTab('week')
               }}
               request={request}
             />
           )}
-          {tab === 'week' && (
-            <WeekPage
-              onOpenDay={d => {
-                setDate(d)
-                setTab('today')
-              }}
-            />
-          )}
-          {tab === 'diary' && <DiaryPage date={date} onDateChange={setDate} focusMeal={focusMeal} />}
+          {tab === 'week' &&
+            (dayOpen ? (
+              <DiaryPage date={date} onDateChange={setDate} focusMeal={focusMeal} onBack={() => { setFocusMeal(null); setDayOpen(false) }} />
+            ) : (
+              <WeekPage
+                onOpenDay={d => {
+                  setDate(d)
+                  setDayOpen(true)
+                }}
+              />
+            ))}
+          {tab === 'library' && <LibraryPage />}
           {tab === 'settings' && (
             <div className="mx-auto max-w-xl px-4 pt-6">
               <BurnGoalForm />

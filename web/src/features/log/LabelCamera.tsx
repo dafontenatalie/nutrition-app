@@ -67,12 +67,13 @@ export function LabelCamera({ onPhoto, onBack }: Props) {
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onBack} className="text-sm text-brand">
-        ← Back
+      <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-label text-ink">
+        <svg viewBox="0 0 6.292 8.8" width="7" height="9" aria-hidden><path d="M6.292 8.8H3.08L0 5.214V3.586L3.08 0H6.292L2.53 4.4L6.292 8.8Z" fill="currentColor" /></svg>
+        Back
       </button>
 
       {showCamera && (
-        <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-black">
+        <div className="relative aspect-[3/4] overflow-hidden rounded-[28px] bg-black">
           <video ref={video} playsInline muted className="h-full w-full object-cover" />
           <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-white/70" />
           <p className="absolute inset-x-0 top-3 text-center text-xs text-white/90">
@@ -93,15 +94,15 @@ export function LabelCamera({ onPhoto, onBack }: Props) {
       <input ref={upload} type="file" accept="image/*" className="hidden" onChange={pick} />
       <input ref={snap} type="file" accept="image/*" capture="environment" className="hidden" onChange={pick} />
       {!showCamera && (
-        <button onClick={() => snap.current?.click()} className="w-full rounded-xl bg-brand py-3 font-medium text-white">
+        <button onClick={() => snap.current?.click()} className="h-12 w-full rounded-full bg-accent text-label font-medium text-white">
           Take a photo of the label
         </button>
       )}
-      <button onClick={() => upload.current?.click()} className="w-full rounded-xl border border-line py-3 text-sm font-medium">
+      <button onClick={() => upload.current?.click()} className="h-12 w-full rounded-full border border-ink text-label text-ink">
         Upload a photo
       </button>
-      {message && <p className="text-sm text-over">{message}</p>}
-      <p className="text-xs text-muted">You’ll check the values before anything is saved.</p>
+      {message && <p className="text-label text-status-off">{message}</p>}
+      <p className="text-label text-ink-muted">You’ll check the values before anything is saved.</p>
     </div>
   )
 }

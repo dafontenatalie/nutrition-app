@@ -11,8 +11,8 @@ const int = (n: number) => Math.round(n).toLocaleString('en-GB')
 
 type SheetState = { mode: 'add'; meal: Meal } | { mode: 'edit'; log: FoodLog } | null
 
-/** Diary: everything eaten on a day, by meal. Tap a food to edit or delete it. */
-export function DiaryPage({ date, onDateChange, focusMeal }: { date: string; onDateChange: (d: string) => void; focusMeal: Meal | null }) {
+/** A day's entries, by meal, opened from Week. Tap a food to edit or delete it. */
+export function DiaryPage({ date, onDateChange, focusMeal, onBack }: { date: string; onDateChange: (d: string) => void; focusMeal: Meal | null; onBack: () => void }) {
   const [logs, setLogs] = useState<FoodLog[] | null>(null)
   const [target, setTarget] = useState<DailyTarget | null>(null)
   const [foods, setFoods] = useState<Food[]>([])
@@ -46,7 +46,11 @@ export function DiaryPage({ date, onDateChange, focusMeal }: { date: string; onD
     <div className="space-y-4 px-4 pt-6">
       <div className="space-y-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-start md:gap-8 md:space-y-0 lg:gap-12">
       <div className="space-y-4 md:sticky md:top-6">
-      <h1 className="text-headline">Diary</h1>
+      <button onClick={onBack} className="flex items-center gap-1.5 text-label text-ink">
+        <svg viewBox="0 0 6.292 8.8" width="7" height="9" aria-hidden><path d="M6.292 8.8H3.08L0 5.214V3.586L3.08 0H6.292L2.53 4.4L6.292 8.8Z" fill="currentColor" /></svg>
+        Week
+      </button>
+      <h1 className="text-headline">Day</h1>
       <DateSwitcher date={date} onChange={onDateChange} />
       {error && <p className="rounded-block border border-ink p-4 text-sm">{error}</p>}
 

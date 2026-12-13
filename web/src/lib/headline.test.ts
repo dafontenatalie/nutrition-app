@@ -19,7 +19,7 @@ const log = (meal: Meal, kcal: number): FoodLog => ({
   source: 'manual', note: null, created_at: '', kcal, protein_g: 0, carbs_g: 0, fat_g: 0,
 })
 const food = (name: string, kcal_100g: number, grams: number, use_count = 1): Food => ({
-  id: name, user_id: 'u', name, brand: null, barcode: null, default_grams: grams, use_count, last_used_at: null, created_at: '',
+  id: name, user_id: 'u', name, brand: null, barcode: null, kind: 'product', default_grams: grams, use_count, last_used_at: null, created_at: '',
   kcal_100g, protein_100g: 10, carbs_100g: 10, fat_100g: 5,
 })
 const at = (h: number, m = 0) => new Date(2026, 11, 12, h, m)

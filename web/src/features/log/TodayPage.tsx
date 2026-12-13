@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AmbientGlow } from '../../components/ui/AmbientGlow'
 import { burnGoalFor, type BurnPlan } from '../../lib/burnPlan'
 import { errorMessage, fetchActivity, fetchBurnPlans, fetchDisplayName, fetchFoods, fetchLogs, fetchTargetFor } from '../../lib/data'
 import { syncGarmin, shouldAutoSync } from '../../lib/garmin'
@@ -101,8 +102,11 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
   }, [])
 
   // Bottom bar "+": Add food opens the add sheet for the meal of the moment; Chat opens Ask.
+  // A request already handled before this page mounted (you came back from Week or Diary) must not reopen it.
+  const handledRequest = useRef(request?.n ?? 0)
   useEffect(() => {
-    if (!request) return
+    if (!request || request.n === handledRequest.current) return
+    handledRequest.current = request.n
     if (request.kind === 'chat') setAsking(true)
     else setSheet({ mode: 'add', meal: date === todayISO() ? mealForTime() : 'lunch' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -125,14 +129,9 @@ export function TodayPage({ date, onDateChange, onGoToTargets, onSettings, onVie
   const h = loading ? null : headline({ date, today: todayISO(), target, logs, foods })
 
   return (
-    <div className="relative">
-      {/* lavender glow behind the top of the screen */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute size-[898px] rounded-full"
-        style={{ left: 'calc(50% + 164px - 449px)', top: -330, background: 'radial-gradient(closest-side, var(--glow), rgb(255 255 255 / 0))' }}
-      />
-
+    <div>
+      {/* positioned against the page (not this column), so it spans the screen and scrolls with the content */}
+      <AmbientGlow />
       <div className="relative">
         {/* Avatar → profile & settings */}
         <div className="flex justify-end pt-4 pr-1">

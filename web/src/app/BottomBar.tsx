@@ -1,5 +1,5 @@
-export type NavItem = 'today' | 'week' | 'diary' | 'log' | 'chat'
-export type Tab = 'today' | 'week' | 'diary'
+export type NavItem = 'today' | 'week' | 'library' | 'log' | 'chat'
+export type Tab = 'today' | 'week' | 'library'
 
 const svg = (p: React.ReactNode) => (
   <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden>
@@ -12,10 +12,10 @@ export const ChatIcon = () =>
 const TABS: { key: Tab; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: 'week', label: 'Week' },
-  { key: 'diary', label: 'Diary' },
+  { key: 'library', label: 'Library' },
 ]
 
-/** Floating on the frame: Today | Week | Diary (segmented) · + (opens Add food; Chat is inside it). */
+/** Floating on the frame: Today | Week | Library (segmented) · + (opens Add food; Chat is inside it). */
 export function BottomBar({ active, onSelect }: { active: Tab | null; onSelect: (item: NavItem) => void }) {
 
   return (

@@ -52,6 +52,8 @@ export interface Food extends Per100g {
   brand: string | null
   barcode: string | null
   default_grams: number | null
+  /** 'recipe' foods are built from recipe_items; their per-100 g values are recalculated on save. */
+  kind: 'product' | 'recipe'
   use_count: number
   last_used_at: string | null
   created_at: string
@@ -150,4 +152,12 @@ export interface AskResult {
     estimate_per_100g: Estimate100 | null
   } | null
   reply: string | null
+}
+
+export interface RecipeItem {
+  id: string
+  recipe_id: string
+  ingredient_id: string
+  grams: number
+  position: number
 }

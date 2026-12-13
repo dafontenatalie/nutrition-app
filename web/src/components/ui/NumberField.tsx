@@ -1,3 +1,9 @@
+/** Shared look for text fields: soft rounded box, ink outline and a lavender ring on focus. */
+export const FIELD_LABEL = 'mb-1.5 block text-label text-ink-muted'
+export const FIELD_BOX =
+  'flex items-center rounded-tile border border-ink/15 bg-white/60 transition-colors focus-within:border-ink focus-within:ring-[3px] focus-within:ring-lavender'
+export const FIELD_INPUT = 'w-full min-w-0 bg-transparent px-4 py-3 text-body text-ink outline-none placeholder:text-ink-muted'
+
 interface Props {
   label: string
   value: string
@@ -11,8 +17,8 @@ interface Props {
 export function NumberField({ label, value, onChange, suffix, autoFocus, id }: Props) {
   return (
     <label htmlFor={id} className="block">
-      <span className="mb-1 block text-xs font-medium text-muted">{label}</span>
-      <div className="flex items-center rounded-xl border border-line bg-surface focus-within:border-brand">
+      <span className={FIELD_LABEL}>{label}</span>
+      <div className={FIELD_BOX}>
         <input
           id={id}
           inputMode="decimal"
@@ -20,9 +26,9 @@ export function NumberField({ label, value, onChange, suffix, autoFocus, id }: P
           autoFocus={autoFocus}
           value={value}
           onChange={e => onChange(e.target.value)}
-          className="tabular w-full min-w-0 rounded-xl bg-transparent px-3 py-2.5 outline-none"
+          className={`tabular ${FIELD_INPUT}`}
         />
-        {suffix && <span className="pr-3 text-sm text-muted">{suffix}</span>}
+        {suffix && <span className="pr-4 text-label text-ink-muted">{suffix}</span>}
       </div>
     </label>
   )

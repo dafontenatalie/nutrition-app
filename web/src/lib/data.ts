@@ -1,7 +1,7 @@
 import type { BurnPlan } from './burnPlan'
 import { supabase } from './supabase'
 import { scalePer100g, sumMacros } from './nutrition'
-import type { Activity, DailyActivity, DailyTarget, MealTargets, Extras100g, Food, FoodLog, Macros, Meal, Per100g } from './types'
+import type { Activity, DailyActivity, DailyTarget, MealTargets, Extras100g, Food, FoodLog, Macros, Meal, Per100g, RecipeItem } from './types'
 
 const num = (v: unknown) => (v === null || v === undefined ? v : Number(v))
 
@@ -24,6 +24,7 @@ function normalizeFood(r: Food): Food {
     carbs_100g: Number(r.carbs_100g),
     fat_100g: Number(r.fat_100g),
     default_grams: num(r.default_grams) as number | null,
+    kind: r.kind ?? 'product',
   }
 }
 
@@ -345,4 +346,78 @@ export async function fetchActivity(date: string): Promise<{ day: DailyActivity 
 export function errorMessage(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message)
   return 'Something went wrong'
+}
+
+
+// ---------- library: products and recipes ----------
+
+export interface FoodInput {
+  name: string
+  brand: string | null
+  per100: Per100g
+  /** One portion, in grams (optional). */
+  defaultGrams: number | null
+}
+
+export async function createFood(input: FoodInput): Promise<Food> {
+  const { data, error } = await supabase
+    .from('foods')
+    .insert({ name: input.name.trim(), brand: input.brand?.trim() || null, ...input.per100, default_grams: input.defaultGrams, source: 'manual' })
+    .select()
+    .single()
+  if (error) throw error
+  return normalizeFood(data as Food)
+}
+
+export async function updateFood(id: string, input: FoodInput): Promise<void> {
+  const { error } = await supabase
+    .from('foods')
+    .update({ name: input.name.trim(), brand: input.brand?.trim() || null, ...input.per100, default_grams: input.defaultGrams })
+    .eq('id', id)
+  if (error) throw error
+}
+
+/** Logs that used the food keep their values; a food used in a recipe can't be deleted. */
+export async function deleteFood(id: string): Promise<void> {
+  const { error } = await supabase.from('foods').delete().eq('id', id)
+  if (error) {
+    if (error.code === '23503') throw new Error('This product is used in a recipe. Remove it from the recipe first.')
+    throw error
+  }
+}
+
+export async function fetchRecipeItems(): Promise<RecipeItem[]> {
+  const { data, error } = await supabase.from('recipe_items').select('*').order('position').limit(5000)
+  if (error) throw error
+  return (data as RecipeItem[]).map(r => ({ ...r, grams: Number(r.grams) }))
+}
+
+export interface RecipeInput {
+  name: string
+  items: { ingredientId: string; grams: number }[]
+  per100: Per100g
+  servingGrams: number | null
+}
+
+/** Saves the recipe as a food (values per 100 g already calculated) and replaces its ingredients. */
+export async function saveRecipe(id: string | null, input: RecipeInput): Promise<Food> {
+  const row = { name: input.name.trim(), ...input.per100, default_grams: input.servingGrams, kind: 'recipe', source: 'manual' }
+  let recipeId = id
+  if (recipeId) {
+    const { error } = await supabase.from('foods').update(row).eq('id', recipeId)
+    if (error) throw error
+    const { error: delErr } = await supabase.from('recipe_items').delete().eq('recipe_id', recipeId)
+    if (delErr) throw delErr
+  } else {
+    const { data, error } = await supabase.from('foods').insert(row).select('id').single()
+    if (error) throw error
+    recipeId = (data as { id: string }).id
+  }
+  const { error } = await supabase
+    .from('recipe_items')
+    .insert(input.items.map((it, position) => ({ recipe_id: recipeId, ingredient_id: it.ingredientId, grams: it.grams, position })))
+  if (error) throw error
+  const { data: saved, error: readErr } = await supabase.from('foods').select('*').eq('id', recipeId).single()
+  if (readErr) throw readErr
+  return normalizeFood(saved as Food)
 }

@@ -5,7 +5,7 @@ import type { Food } from './types'
 const tofu: Food = {
   id: 'f1', user_id: 'u', name: 'Tofu seco', brand: null, barcode: null,
   kcal_100g: 144, protein_100g: 15.6, carbs_100g: 1.2, fat_100g: 8.1,
-  default_grams: 125, use_count: 3, last_used_at: null, created_at: '',
+  kind: 'product', default_grams: 125, use_count: 3, last_used_at: null, created_at: '',
 }
 const item = (o: object) => ({ name: 'x', brand: null, saved_food: null, grams: 100, grams_estimated: false, amount_text: null, estimate_per_100g: null, ...o })
 

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Sheet } from '../../components/ui/Sheet'
-import { NumberField } from '../../components/ui/NumberField'
-import { createLog, deleteLog, errorMessage, sameName, updateLog, type FoodOrigin } from '../../lib/data'
+import { Segmented } from '../../components/ui/Segmented'
+import { RecipeFields, useRecipeDraft } from '../library/RecipeFields'
+import { FIELD_BOX, FIELD_INPUT, FIELD_LABEL, NumberField } from '../../components/ui/NumberField'
+import { createLog, deleteLog, errorMessage, saveRecipe, sameName, updateLog, type FoodOrigin } from '../../lib/data'
 import { extractFromPhoto, extractFromUrl, resizeImage, uploadLabelPhoto } from '../../lib/extract'
 import { detectInImage } from '../../lib/barcode'
 import { lookupBarcode, offBrand, offName, offToExtraction, searchProducts, type OffProduct } from '../../lib/off'
@@ -86,6 +88,13 @@ export function LogSheet(props: Props) {
   const [generic, setGeneric] = useState<{ query: string; items: GenericFood[] } | null>(null)
   const [genericError, setGenericError] = useState<{ query: string; message: string } | null>(null)
   const [prefilled, setPrefilled] = useState(false)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [linkText, setLinkText] = useState('')
+  // New food can also be a recipe: ingredients from the saved products, then logged in one go.
+  const [kind, setKind] = useState<'product' | 'recipe'>('product')
+  const [recipeGrams, setRecipeGrams] = useState('')
+  const products = useMemo(() => props.foods.filter(f => f.kind === 'product'), [props.foods])
+  const draft = useRecipeDraft(products)
   const [offFailed, setOffFailed] = useState<{ query: string; message: string } | null>(null)
 
   // Search Open Food Facts automatically while typing (debounced, cached, never for pasted links).
@@ -332,7 +341,18 @@ export function LogSheet(props: Props) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!valid) return
+    if (!valid) {
+      setError(
+        !form.name.trim()
+          ? 'Give the food a name.'
+          : !Object.values(per100).every(n => Number.isFinite(n))
+            ? 'Fill in calories, protein, carbs and fat per 100 g.'
+            : !per100Valid
+              ? 'Check the per 100 g values: they look too high.'
+              : 'Enter how much you ate, in grams.',
+      )
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -350,6 +370,26 @@ export function LogSheet(props: Props) {
     }
   }
 
+  async function submitRecipe(e: FormEvent) {
+    e.preventDefault()
+    if (props.mode !== 'add') return
+    const problem = draft.problem()
+    if (problem) return setError(problem)
+    const grams = parseNumber(recipeGrams)
+    if (!(grams > 0)) return setError('Enter how much you ate, in grams.')
+    setBusy(true)
+    setError(null)
+    try {
+      const input = draft.input()
+      const food = await saveRecipe(null, input)
+      await createLog({ date: props.date, meal, name: input.name.trim(), grams, per100: input.per100, food }, props.foods)
+      props.onSaved()
+    } catch (e) {
+      setError((e as { code?: string })?.code === '23505' ? 'You already have a food with this name.' : errorMessage(e))
+      setBusy(false)
+    }
+  }
+
   async function remove() {
     if (!editing) return
     setBusy(true)
@@ -363,10 +403,12 @@ export function LogSheet(props: Props) {
   }
 
   const addTitle = `Add to ${MEAL_LABELS[meal].toLowerCase()}`
+  /** Closing a step of adding a food goes back to the Add food screen; closing that (or an edit) leaves. */
+  const closeStep = props.mode === 'add' && !props.food ? () => { setError(null); setStep('search') } : props.onClose
 
   if (step === 'reading') {
     return (
-      <Sheet title={addTitle} onClose={props.onClose}>
+      <Sheet title={addTitle} onClose={closeStep}>
         <div className="flex flex-col items-center py-12 text-center" role="status">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-brand" />
           <p className="mt-4 text-sm font-medium">{readingText}</p>
@@ -377,7 +419,7 @@ export function LogSheet(props: Props) {
 
   if (step === 'scan') {
     return (
-      <Sheet title="Scan barcode" onClose={props.onClose}>
+      <Sheet title="Scan barcode" onClose={closeStep}>
         <BarcodeScanner onDetected={onBarcode} onBack={() => setStep('search')} />
       </Sheet>
     )
@@ -385,7 +427,7 @@ export function LogSheet(props: Props) {
 
   if (step === 'label') {
     return (
-      <Sheet title="Photo of the label" onClose={props.onClose}>
+      <Sheet title="Photo of the label" onClose={closeStep}>
         <LabelCamera onPhoto={onPhoto} onBack={() => setStep('search')} />
       </Sheet>
     )
@@ -539,49 +581,143 @@ export function LogSheet(props: Props) {
     )
   }
 
-  const set = (k: keyof typeof form) => (v: string) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k: keyof typeof form) => (v: string) => {
+    setError(null)
+    setForm(f => ({ ...f, [k]: v }))
+  }
   const ex = imported?.extraction
   const needsServing = !!ex?.found && ex.basis === 'per_serving' && !ex.serving_size_g
 
   return (
     <Sheet
-      title={editing ? 'Edit entry' : imported?.extraction.found ? 'Check the values' : picked ? picked.name : 'New food'}
-      onClose={props.onClose}
+      title={editing ? 'Edit entry' : imported?.extraction.found ? 'Check the values' : picked ? picked.name : kind === 'recipe' ? draft.name.trim() || 'New recipe' : form.name.trim() || 'New food'}
+      onClose={closeStep}
       footer={
         <div className="space-y-2">
-          {error && <p className="text-sm text-over">{error}</p>}
-          <button form="log-form" disabled={!valid || busy} className="w-full rounded-xl bg-brand py-3 font-medium text-white disabled:opacity-50">
-            {busy ? 'Saving…' : editing ? 'Save changes' : preview ? `Log ${fmt(preview.kcal)} kcal` : 'Log'}
+          {error && <p className="text-label text-status-off">{error}</p>}
+          <button form="log-form" disabled={busy} className="h-12 w-full rounded-full bg-accent text-label font-medium text-white transition-opacity disabled:opacity-40">
+            {busy ? 'Saving…' : editing ? 'Save changes' : kind === 'product' && preview ? `Log ${fmt(preview.kcal)} kcal` : 'Log'}
           </button>
           {editing &&
             (confirmDelete ? (
               <div className="flex gap-2">
-                <button onClick={() => setConfirmDelete(false)} className="flex-1 rounded-xl border border-line py-2.5 text-sm">
+                <button onClick={() => setConfirmDelete(false)} className="h-11 flex-1 rounded-full border border-ink text-label text-ink">
                   Keep
                 </button>
-                <button onClick={remove} disabled={busy} className="flex-1 rounded-xl bg-over py-2.5 text-sm font-medium text-white">
+                <button onClick={remove} disabled={busy} className="h-11 flex-1 rounded-full bg-status-off text-label text-white">
                   Delete entry
                 </button>
               </div>
             ) : (
-              <button onClick={() => setConfirmDelete(true)} className="w-full py-2 text-sm text-over">
+              <button onClick={() => setConfirmDelete(true)} className="w-full py-2 text-label text-status-off">
                 Delete entry
               </button>
             ))}
         </div>
       }
     >
-      <form id="log-form" onSubmit={submit} className="space-y-4">
-        {!editing && (
-          <button type="button" onClick={() => { setError(null); setStep('search') }} className="text-sm text-brand">
-            ← Back to search
-          </button>
+      <form id="log-form" onSubmit={kind === 'recipe' ? submitRecipe : submit} className="space-y-5">
+        {!editing && !picked && !imported?.extraction.found && (
+          <Segmented
+            label="What are you adding"
+            value={kind}
+            onChange={k => {
+              setError(null)
+              setKind(k)
+              if (k === 'recipe' && !draft.name.trim()) draft.setName(form.name)
+            }}
+            options={[{ key: 'product', label: 'Product' }, { key: 'recipe', label: 'Recipe' }]}
+          />
+        )}
+        {kind === 'recipe' ? (
+          <>
+            <label className="block">
+              <span className={FIELD_LABEL}>Name</span>
+              <div className={FIELD_BOX}>
+                <input value={draft.name} onChange={e => { setError(null); draft.setName(e.target.value) }} className={FIELD_INPUT} />
+              </div>
+            </label>
+            <RecipeFields draft={draft} products={products} onChange={() => setError(null)} />
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField id="f-recipe-grams" label="Amount eaten" suffix="g" value={recipeGrams} onChange={v => { setError(null); setRecipeGrams(v) }} />
+          <label className="block">
+            <span className={FIELD_LABEL}>Meal</span>
+            <div className={`relative ${FIELD_BOX}`}>
+              <select value={meal} onChange={e => setMeal(e.target.value as Meal)} className={`${FIELD_INPUT} appearance-none pr-10`}>
+                {MEALS.map(m => (
+                  <option key={m} value={m}>
+                    {MEAL_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+              <svg viewBox="0 0 6.292 8.8" width="9" height="7" aria-hidden className="pointer-events-none absolute right-4 -rotate-90 text-ink">
+                <path d="M6.292 8.8H3.08L0 5.214V3.586L3.08 0H6.292L2.53 4.4L6.292 8.8Z" fill="currentColor" />
+              </svg>
+            </div>
+          </label>
+            </div>
+            <p className="text-label text-ink-muted">The recipe is also saved in your Library.</p>
+          </>
+        ) : (
+        <>
+        {!editing && !picked && !imported?.extraction.found && (
+          <section aria-label="Get the values automatically">
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <button type="button" onClick={() => { setError(null); setStep('scan') }} className="flex h-10 items-center gap-2 pr-3 text-label text-ink">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16" /><path d="M8 9v6M11 9v6M14 9v6M17 9v6" strokeWidth="1.5" /></svg>
+                Barcode
+              </button>
+              {AI_IMPORT && (
+                <>
+                  <button type="button" onClick={() => { setError(null); setStep('label') }} className="flex h-10 items-center gap-2 pr-3 text-label text-ink">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3.5h10A1.5 1.5 0 0 1 18.5 5v14A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z" /><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4" /></svg>
+                    Label
+                  </button>
+                  <button type="button" onClick={() => setLinkOpen(o => !o)} aria-expanded={linkOpen} className="flex h-10 items-center gap-2 pr-3 text-label text-ink">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" /><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" /></svg>
+                    Link
+                  </button>
+                </>
+              )}
+            </div>
+            {AI_IMPORT && linkOpen && (
+              <div className="mt-3 flex gap-2">
+                <div className={`min-w-0 flex-1 ${FIELD_BOX}`}>
+                  <input
+                    autoFocus
+                    type="url"
+                    inputMode="url"
+                    placeholder="Paste a product link"
+                    aria-label="Product page address"
+                    value={linkText}
+                    onChange={e => setLinkText(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        const u = asUrl(linkText)
+                        if (u) readLink(u)
+                      }
+                    }}
+                    className={FIELD_INPUT}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={!asUrl(linkText)}
+                  onClick={() => { const u = asUrl(linkText); if (u) readLink(u) }}
+                  className="h-[50px] shrink-0 rounded-full bg-accent px-5 text-label text-white disabled:opacity-40"
+                >
+                  Read
+                </button>
+              </div>
+            )}
+          </section>
         )}
 
-        {notice && <p className="rounded-xl bg-carbs/15 p-3 text-xs">{notice}</p>}
+        {notice && <p className="rounded-block bg-lavender/60 p-4 text-label text-ink">{notice}</p>}
 
         {ex?.found && imported && (
-          <div className={`rounded-xl p-3 text-xs ${ex.confidence === 'high' ? 'bg-brand/10' : 'bg-carbs/15'}`}>
+          <div className="rounded-block bg-lavender/60 p-4 text-label text-ink">
             <p className="font-semibold">
               {imported.origin.kind === 'open_food_facts'
                 ? 'From Open Food Facts'
@@ -600,13 +736,13 @@ export function LogSheet(props: Props) {
               {ex.energy_kcal == null && ex.energy_kj != null && ' Calories converted from kJ.'}
               {imported.truncated && ' The page was long, so only the parts about nutrition were read.'}
             </p>
-            {ex.notes && <p className="mt-1 italic">{ex.notes}</p>}
+            {ex.notes && <p className="mt-1 italic text-ink-muted">{ex.notes}</p>}
           </div>
         )}
 
         {needsServing && ex && (
-          <div className="rounded-xl border border-line p-3">
-            <p className="text-xs">
+          <div className="rounded-block border border-accent-on-dark p-4">
+            <p className="text-label">
               Values are per serving{ex.serving_label ? ` (${ex.serving_label})` : ''}:{' '}
               <span className="tabular">
                 {fmt(kcalOf(ex) ?? 0)} kcal · P {fmt(ex.protein_g ?? 0)} · C {fmt(ex.carbs_g ?? 0)} · F {fmt(ex.fat_g ?? 0)}
@@ -619,18 +755,22 @@ export function LogSheet(props: Props) {
           </div>
         )}
 
+        {(editing || !!imported || !form.name.trim()) && (
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-muted">Name</span>
-          <input
-            value={form.name}
-            onChange={e => set('name')(e.target.value)}
-            autoFocus={!picked && !editing && !imported?.extraction.found && !prefilled}
-            className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 outline-none focus:border-brand"
-          />
+          <span className={FIELD_LABEL}>Name</span>
+          <div className={FIELD_BOX}>
+            <input
+              value={form.name}
+              onChange={e => set('name')(e.target.value)}
+              autoFocus={!picked && !editing && !imported?.extraction.found && !prefilled}
+              className={FIELD_INPUT}
+            />
+          </div>
         </label>
+        )}
 
         <fieldset>
-          <legend className="mb-2 text-xs font-semibold text-muted">Per 100 g</legend>
+          <legend className="mb-3 text-[12px] leading-4 font-semibold text-ink">Per 100 g</legend>
           <div className="grid grid-cols-2 gap-3">
             <NumberField id="f-kcal" label="Calories" suffix="kcal" value={form.kcal} onChange={set('kcal')} />
             <NumberField id="f-protein" label="Protein" suffix="g" value={form.protein} onChange={set('protein')} />
@@ -638,7 +778,7 @@ export function LogSheet(props: Props) {
             <NumberField id="f-fat" label="Fat" suffix="g" value={form.fat} onChange={set('fat')} />
           </div>
           {labelMismatch && (
-            <p className="mt-2 text-xs text-muted">
+            <p className="mt-2 text-label text-ink-muted">
               Check the values: the macros suggest about {Math.round(kcalFromMacros(per100))} kcal per 100 g.
             </p>
           )}
@@ -647,33 +787,37 @@ export function LogSheet(props: Props) {
         <div className="grid grid-cols-2 gap-3">
           <NumberField id="f-grams" label="Amount eaten" suffix="g" value={form.grams} onChange={set('grams')} autoFocus={!!picked || prefilled || (!!imported && !needsServing)} />
           <label className="block">
-            <span className="mb-1 block text-xs font-medium text-muted">Meal</span>
-            <select
-              value={meal}
-              onChange={e => setMeal(e.target.value as Meal)}
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 outline-none focus:border-brand"
-            >
-              {MEALS.map(m => (
-                <option key={m} value={m}>
-                  {MEAL_LABELS[m]}
-                </option>
-              ))}
-            </select>
+            <span className={FIELD_LABEL}>Meal</span>
+            <div className={`relative ${FIELD_BOX}`}>
+              <select value={meal} onChange={e => setMeal(e.target.value as Meal)} className={`${FIELD_INPUT} appearance-none pr-10`}>
+                {MEALS.map(m => (
+                  <option key={m} value={m}>
+                    {MEAL_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+              <svg viewBox="0 0 6.292 8.8" width="9" height="7" aria-hidden className="pointer-events-none absolute right-4 -rotate-90 text-ink">
+                <path d="M6.292 8.8H3.08L0 5.214V3.586L3.08 0H6.292L2.53 4.4L6.292 8.8Z" fill="currentColor" />
+              </svg>
+            </div>
           </label>
         </div>
 
-        <div className="rounded-xl bg-bg p-3">
-          <p className="text-xs font-semibold text-muted">This portion</p>
-          {preview ? (
-            <p className="tabular mt-1 text-sm">
-              <strong>{fmt(preview.kcal)} kcal</strong> · P {fmt(preview.protein_g)} g · C {fmt(preview.carbs_g)} g · F {fmt(preview.fat_g)} g
+        {preview && (
+          <div className="rounded-block bg-ink p-4 text-white">
+            <p className="text-[12px] leading-4 text-ink-muted-on-dark">This portion</p>
+            <p className="tabular mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label">
+              <span className="text-[24px] leading-7 font-semibold text-lavender">{fmt(preview.kcal)} kcal</span>
+              <span>P {fmt(preview.protein_g)} g</span>
+              <span>C {fmt(preview.carbs_g)} g</span>
+              <span>F {fmt(preview.fat_g)} g</span>
             </p>
-          ) : (
-            <p className="mt-1 text-sm text-muted">Fill in the values and amount.</p>
-          )}
-        </div>
-        {editing && <p className="text-xs text-muted">Editing changes this entry only, not the saved food.</p>}
-        {!editing && picked && <p className="text-xs text-muted">Changing the per-100 g values also updates the saved food.</p>}
+          </div>
+        )}
+        {editing && <p className="text-label text-ink-muted">Editing changes this entry only, not the saved food.</p>}
+        {!editing && picked && <p className="text-label text-ink-muted">Changing the per-100 g values also updates the saved food.</p>}
+        </>
+        )}
       </form>
     </Sheet>
   )
